@@ -77,10 +77,16 @@ export function cerrarHoja() {
 }
 
 /** Cierre que respeta la guardia: avisa antes de perder cambios sin guardar. */
+let consultandoGuardia = false;
 export async function intentarCerrarHoja() {
   if (guardia) {
+    /* Una consulta por vez: el atrás del teléfono llega aunque la hoja esté
+       inerte, y dos consultas en paralelo abrían dos avisos encimados. */
+    if (consultandoGuardia) return false;
     let puede = false;
+    consultandoGuardia = true;
     try { puede = await guardia(); } catch (e) { puede = false; }
+    finally { consultandoGuardia = false; }
     if (!puede) return false;
     guardia = null;
   }
