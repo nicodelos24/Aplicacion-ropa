@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  INACTIVIDAD_MS, REAPARICION_MS, estadoInicial, medirScroll,
+  INACTIVIDAD_MS, REAPARICION_MS, ZONA_SUPERIOR, estadoInicial, medirScroll,
   mostrar, mostrarPorPausa, ocultarPorInactividad, registrarActividad,
 } from "../src/ui/nav-scroll.js";
 
@@ -83,4 +83,25 @@ test("subir vuelve a mostrar la nav y un toque la deja visible sin oscilar", () 
   assert.equal(tocada.visible, true);
   assert.equal(tocada.mostradaPorPausa, true);
   assert.equal(ocultarPorInactividad(tocada, T0 + INACTIVIDAD_MS * 3).visible, true);
+});
+
+test("arriba de todo la nav no se oculta por inactividad, aunque antes se haya bajado", () => {
+  /* Lo encontró ux-ui-tester (t_10e2e722) y ya pasaba antes de la cabecera
+     simple: `scrolleado` queda en true para siempre después de bajar una vez,
+     así que volver a scrollY 0 y esperar 3 s escondía la nav estando arriba.
+     Cerca del encabezado la nav siempre se ve (ZONA_SUPERIOR): también cuando
+     vence la inactividad. */
+  let e = anclado();
+  e = bajando(e);                                    // bajó: scrolleado queda en true
+  e = medirScroll(e, { ...gestion, y: 0 }, true);    // y volvió arriba de todo
+  e = registrarActividad(e, T0);
+  assert.equal(e.scrolleado, true, "el estado recuerda que alguna vez bajó");
+  const vencida = ocultarPorInactividad(e, T0 + INACTIVIDAD_MS + 1);
+  assert.equal(vencida.visible, true, "arriba de todo la nav sigue a la vista");
+  // Y en la franja de arriba, no sólo en 0 exacto.
+  const cerca = registrarActividad(medirScroll(e, { ...gestion, y: ZONA_SUPERIOR }, true), T0);
+  assert.equal(ocultarPorInactividad(cerca, T0 + INACTIVIDAD_MS + 1).visible, true);
+  // Más abajo, la inactividad la sigue ocultando como siempre.
+  const abajo = registrarActividad(medirScroll(e, { ...gestion, y: 600 }, true), T0);
+  assert.equal(ocultarPorInactividad(abajo, T0 + INACTIVIDAD_MS + 1).visible, false);
 });

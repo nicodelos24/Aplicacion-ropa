@@ -63,9 +63,14 @@ export function medirScroll(estado, { y = 0, altoVisible = 0, altoContenido = 0 
   return { ...base, ancla: estado.ancla, vencido: false, ultimaDireccion: estado.ultimaDireccion };
 }
 
-/** Al vencer la inactividad solo oculta si hay scroll y no hay capa abierta. */
+/** Al vencer la inactividad solo oculta si hay scroll y no hay capa abierta.
+ *  Y nunca cerca del encabezado: `scrolleado` recuerda que alguna vez se bajó y
+ *  no se apaga al volver arriba, así que por sí solo escondía la nav estando en
+ *  scrollY 0. La franja de arriba es la misma ZONA_SUPERIOR que medirScroll ya
+ *  respeta: ahí la nav siempre se ve. */
 export function ocultarPorInactividad(estado, ahora, capaAbierta = false) {
   if (capaAbierta || estado.mostradaPorPausa || !estado.scrolleado ||
+      estado.ultimoY <= ZONA_SUPERIOR ||
       ahora - estado.ultimaActividad < INACTIVIDAD_MS) return estado;
   return { ...estado, visible: false, vencido: true, ancla: estado.ultimoY };
 }

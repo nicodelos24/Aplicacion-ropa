@@ -23,14 +23,25 @@ html[data-sin-titulo] .topbar .toprow{max-height:0; opacity:0}
 html[data-sin-titulo] .topbar .stats{margin-top:0}
 
 /* ---- botón de tema: burbuja flotante ----
-   Siempre visible. Abajo a la izquierda, espejando al FAB de la derecha y a la
-   misma altura: arriba a la derecha chocaba con la segunda tarjeta de cifras
-   en cuanto se iba el título. Mismo tamaño de antes (42 × 42); sólo pasa a ser
-   redondo y a flotar. Vive fuera de .topbar porque su backdrop-filter haría que
-   «fixed» se midiera contra la cabecera y no contra la pantalla. */
+   Siempre visible y quieta: arriba a la derecha, con su borde superior a 14 px,
+   el mismo de la cabecera. Arriba queda en la fila del título, donde estuvo
+   siempre el botón; scrolleado, en la esquina de la última tarjeta de cifras,
+   por encima de su etiqueta (el texto de la tarjeta está a la izquierda y
+   abajo). Mismo tamaño de antes (42 × 42); sólo pasa a ser redonda y a flotar.
+
+   Por qué acá y no abajo, junto al «+» (t_10e2e722): abajo flotaba sobre la
+   lista, y ahí tapó el precio de la carta del mazo a 320. Se midieron tres
+   lugares abajo (izquierda, encima del «+», a su lado) en 7 pantallas, 2
+   anchos, 3 altos, arriba y scrolleado: los tres tapaban texto en más de 110
+   de 145 estados, y precios entre ellos. Arriba a la derecha no tapa nada con
+   la página arriba, y scrolleado se apoya sobre la esquina vacía de la última
+   tarjeta de cifras: ningún precio en los 145.
+
+   Vive fuera de .topbar porque su backdrop-filter haría que «fixed» se midiera
+   contra la cabecera y no contra la pantalla. */
 .theme-btn.burbuja{
   position:fixed; z-index:30;
-  left:18px; bottom:calc(var(--nav-h) + 18px + var(--safe-b));
+  top:calc(var(--safe-t) + 14px); right:16px;
   border-radius:50%;
   box-shadow:var(--sh-2), var(--inset-hair);
 }
