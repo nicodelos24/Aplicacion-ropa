@@ -48,12 +48,24 @@
    sombra de siempre (sin burbuja). Al bajar no se mueve: el título se va por
    debajo de él y el buscador sube a quedar a su lado, con el centro a la
    misma altura.
-   Vive fuera de .topbar en el HTML porque el backdrop-filter de la cabecera
-   haría que «fixed» se midiera contra la cabecera, que ahora sube. */
-.theme-btn#themeBtn{
-  position:fixed; z-index:21;
-  top:calc(var(--safe-t) + 19px); right:16px;
+   Es el primer hijo de .topbar y es sticky DENTRO de la cabecera, que también
+   es sticky: mientras la cabecera sube, el botón se queda a 19 px del borde,
+   sin JS por cuadro (medido: 51 cuadros, siempre en 19). Los márgenes lo bajan
+   a la fila del título (5 px) y anulan el lugar que ocuparía (-47 px), así la
+   cabecera mide lo mismo que sin él. Al estar adentro, se puede ordenar en
+   capas con las cifras (ver .tema-detras). */
+.topbar > #themeBtn{
+  position:sticky; z-index:3;
+  top:calc(var(--safe-t) + 19px);
+  margin:5px 0 -47px auto;
 }
+
+/* Cuando algún texto de las cifras pasaría por debajo del botón al subir
+   (lo decide main.js; pasa en Pedidos por debajo de ~350 px, donde el rótulo
+   «Pedidos» termina 7 px adentro del botón), las tarjetas pasan POR ENCIMA del
+   botón: el rótulo se lee entero mientras pasa y el botón reaparece cuando se
+   desvanecen. En el resto de las pantallas y anchos no cambia nada. */
+.topbar.tema-detras .stats{position:relative; z-index:4}
 
 /* Con reduce-motion no hay intermedios: --cab-avance pasa de 0 a 1 de una vez
    (lo resuelve main.js). Lo demás es el scroll mismo, que maneja el dedo. */

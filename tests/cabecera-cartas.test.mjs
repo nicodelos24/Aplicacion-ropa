@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
-  LUGAR_TEMA, TRAMO_FINAL, avance, sobranteAbajo, subida,
+  LUGAR_TEMA, TRAMO_FINAL, avance, sobranteAbajo, subida, temaDetras,
 } from "../src/ui/cabecera-pegada.js";
 
 import {
@@ -66,6 +66,21 @@ test("rebote de iOS (scroll negativo) cuenta como arriba", () => {
 
 test("el lugar que se le deja al botón alcanza para el botón de 42 px", () => {
   assert.ok(LUGAR_TEMA >= 42 + 8);
+});
+
+test("si un rótulo de las cifras pasaría debajo del botón, las cifras van por encima", () => {
+  // Medidas reales (t_543f40e9): botón de tema en x 262..304 a 320, 332..374 a 390.
+  const tema320 = { left: 262, right: 304 }, tema390 = { left: 332, right: 374 };
+  // Pedidos a 320: «Pedidos» termina en 269, 7 px adentro del botón
+  assert.equal(temaDetras([{ left: 29, right: 77 }, { left: 128, right: 183 }, { left: 226, right: 269 }], tema320), true);
+  // Pedidos a 390: termina en 316, 16 px antes: se queda como estaba
+  assert.equal(temaDetras([{ left: 29, right: 77 }, { left: 151, right: 206 }, { left: 273, right: 316 }], tema390), false);
+  // Inventario a 320: la segunda tarjeta termina su texto en 231
+  assert.equal(temaDetras([{ left: 29, right: 60 }, { left: 177, right: 231 }], tema320), false);
+  // sin cifras (Inicio, Ajustes), nada
+  assert.equal(temaDetras([], tema320), false);
+  // el aire cuenta: a 2 px del botón ya se considera debajo
+  assert.equal(temaDetras([{ left: 200, right: 260 }], tema320), true);
 });
 
 /* ==================== mazo de cartas ==================== */

@@ -46,6 +46,20 @@ export function sobranteAbajo({ hayBuscador, altoCabecera, finBuscador, rellenoA
 }
 
 /**
+ * ¿Algún texto de las tarjetas de cifras pasa por debajo del botón de tema al
+ * subir? Las tarjetas suben en línea recta, así que alcanza con mirar en
+ * horizontal: si un texto se cruza con la columna del botón (más `aire`), en
+ * algún momento de la subida quedaría tapado. Pasa en Pedidos por debajo de
+ * unos 350 px: el rótulo «Pedidos» de la tercera tarjeta termina 7 px adentro
+ * del botón a 320 (t_543f40e9). En ese caso las cifras pasan POR ENCIMA del
+ * botón, que es lo que se ve: el rótulo se lee entero mientras pasa.
+ * `textos` y `tema` son rectángulos con left y right.
+ */
+export function temaDetras(textos, tema, aire = 4) {
+  return textos.some(t => t.right > tema.left - aire && t.left < tema.right + aire);
+}
+
+/**
  * Cuánto del final de la subida ya se recorrió, de 0 a 1: guía el angostado del
  * buscador y la salida de los chips. Con `reducir` (prefers-reduced-motion)
  * no hay intermedios: pasa de 0 a 1 de una vez al quedar pegado.

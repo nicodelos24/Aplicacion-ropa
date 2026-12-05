@@ -27,7 +27,7 @@ import {
   estadoInicial, medirScroll, mostrar, mostrarPorPausa, ocultarPorInactividad,
   recorridoRueda, registrarActividad, INACTIVIDAD_MS, REAPARICION_MS,
 } from "./ui/nav-scroll.js";
-import { avance, sobranteAbajo, subida } from "./ui/cabecera-pegada.js";
+import { avance, sobranteAbajo, subida, temaDetras } from "./ui/cabecera-pegada.js";
 
 /* arranque: modo demo (?demo=1) o datos locales */
 const DEMO = /[?&]demo=1/.test(location.search);
@@ -169,6 +169,19 @@ function medirCabecera() {
   });
   barra.style.setProperty("--cab-sube", cabecera.sube);
   barra.style.setProperty("--cab-recorte", cabecera.recorte);
+  /* Si algún texto de las cifras pasaría por debajo del botón de tema al
+     subir (Pedidos por debajo de ~350 px), las cifras van por encima. */
+  const textos = [...barra.querySelectorAll("#stats .stat b, #stats .stat small")].map(e => {
+    /* El ancho del texto, no de la caja (b y small ocupan toda la tarjeta). Si
+       el entorno no mide rangos (jsdom), la caja: peca de prudente. */
+    const rango = document.createRange ? document.createRange() : null;
+    if (rango && typeof rango.getBoundingClientRect === "function") {
+      rango.selectNodeContents(e);
+      return rango.getBoundingClientRect();
+    }
+    return e.getBoundingClientRect();
+  });
+  barra.classList.toggle("tema-detras", temaDetras(textos, t));
   cabecera.avance = -1;
   pintarCabecera();
 }
