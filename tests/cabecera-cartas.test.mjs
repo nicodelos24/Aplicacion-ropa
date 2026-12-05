@@ -1,14 +1,12 @@
-// tests/cabecera-cartas.test.mjs — decisiones puras de las dos piezas nuevas:
-// la cabecera que se compacta al bajar y el mazo de la vista Cartas.
+// tests/cabecera-cartas.test.mjs — decisiones puras de la cabecera (el título
+// que se va al bajar) y del mazo de la vista Cartas.
 // Sin navegador: acá se prueba que las reglas sean las del boceto aprobado.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
-  ALTO, UMBRAL_COMPACTA, UMBRAL_RESTAURA,
-  abrirBusqueda, alternarBusqueda, cerrarBusqueda,
-  estadoInicial as cabeceraInicial, medirScroll, reiniciar,
-} from "../src/ui/cabecera-scroll.js";
+  ALTO_TITULO, UMBRAL_MUESTRA, UMBRAL_OCULTA, tituloOculto,
+} from "../src/ui/titulo-scroll.js";
 
 import {
   CARTAS_DETRAS, DESPLAZAMIENTO, GIRO, UMBRAL_PASE, UMBRAL_TOQUE,
@@ -16,79 +14,31 @@ import {
   iniciarArrastre, mover, normalizar, soltar,
 } from "../src/ui/cartas.js";
 
-/* ==================== cabecera ==================== */
+/* ==================== título que se va al bajar ==================== */
+/* Reemplaza a la cabecera que se compactaba: ahora sólo se va el título. */
 
-test("arranca entera y se compacta recién pasado el umbral", () => {
-  let e = cabeceraInicial();
-  assert.equal(e.variante, "full");
-
-  e = medirScroll(e, UMBRAL_COMPACTA - 1);
-  assert.equal(e.variante, "full", "antes del umbral no se compacta");
-
-  e = medirScroll(e, UMBRAL_COMPACTA + 1);
-  assert.equal(e.variante, "a");
+test("arriba el título está; pasado el umbral se va", () => {
+  assert.equal(tituloOculto(false, 0), false);
+  assert.equal(tituloOculto(false, UMBRAL_OCULTA), false, "en el umbral justo todavía no");
+  assert.equal(tituloOculto(false, UMBRAL_OCULTA + 1), true);
 });
 
-test("volver arriba restaura la cabecera completa", () => {
-  let e = medirScroll(cabeceraInicial(), 300);
-  assert.equal(e.variante, "a");
-  e = medirScroll(e, 0);
-  assert.equal(e.variante, "full");
+test("vuelve recién cerca de arriba: no parpadea con el dedo quieto", () => {
+  const medio = Math.round((UMBRAL_MUESTRA + UMBRAL_OCULTA) / 2);
+  assert.equal(tituloOculto(true, medio), true, "ido, un rebote a mitad de camino no lo trae");
+  assert.equal(tituloOculto(false, medio), false, "y presente, tampoco lo saca");
+  assert.equal(tituloOculto(true, UMBRAL_MUESTRA), false, "arriba del todo vuelve");
 });
 
-test("la zona muerta evita el parpadeo con el dedo quieto en el borde", () => {
-  // Compactada, un rebote a 20 px (entre los dos umbrales) no la restaura.
-  let e = medirScroll(cabeceraInicial(), 300);
-  const medio = Math.round((UMBRAL_RESTAURA + UMBRAL_COMPACTA) / 2);
-  e = medirScroll(e, medio);
-  assert.equal(e.variante, "a", "no vuelve a 218 px por un rebote");
-  // Y sólo se restaura al llegar bien arriba.
-  e = medirScroll(e, UMBRAL_RESTAURA);
-  assert.equal(e.variante, "full");
+test("en una página que casi no scrollea el título se queda", () => {
+  // Al irse, la página se acorta ALTO_TITULO px: sin esta guarda el scroll se
+  // devolvería a 0, el título volvería y así sin fin.
+  assert.equal(tituloOculto(false, 60, UMBRAL_OCULTA + ALTO_TITULO - 1), false);
+  assert.equal(tituloOculto(false, 60, UMBRAL_OCULTA + ALTO_TITULO), true);
 });
 
-test("la lupa abre la búsqueda y se puede volver a A", () => {
-  let e = medirScroll(cabeceraInicial(), 300);
-  e = abrirBusqueda(e);
-  assert.equal(e.variante, "b");
-  e = cerrarBusqueda(e);
-  assert.equal(e.variante, "a", "cerrar vuelve a A, no a la cabecera entera");
-});
-
-test("la lupa alterna con un solo control", () => {
-  let e = medirScroll(cabeceraInicial(), 300);
-  e = alternarBusqueda(e);
-  assert.equal(e.variante, "b");
-  e = alternarBusqueda(e);
-  assert.equal(e.variante, "a");
-});
-
-test("con la cabecera entera la lupa no hace nada: ya tiene su buscador", () => {
-  const e = cabeceraInicial();
-  assert.equal(abrirBusqueda(e).variante, "full");
-});
-
-test("seguir scrolleando con la búsqueda abierta no la cierra", () => {
-  let e = abrirBusqueda(medirScroll(cabeceraInicial(), 300));
-  e = medirScroll(e, 900);
-  assert.equal(e.variante, "b", "lo que pidió el usuario manda sobre el scroll");
-});
-
-test("volver arriba del todo sí cierra la búsqueda compacta", () => {
-  let e = abrirBusqueda(medirScroll(cabeceraInicial(), 300));
-  e = medirScroll(e, 0);
-  assert.equal(e.variante, "full");
-  assert.equal(e.buscando, false, "si no, el próximo scroll saltaría directo a B");
-  // Y efectivamente el próximo scroll da A, no B.
-  assert.equal(medirScroll(e, 300).variante, "a");
-});
-
-test("cambiar de pantalla devuelve la cabecera entera", () => {
-  assert.equal(reiniciar().variante, "full");
-});
-
-test("los altos son los tres del boceto aprobado", () => {
-  assert.deepEqual(ALTO, { full: 218, a: 76, b: 80 });
+test("un scroll negativo (rebote de iOS) cuenta como arriba", () => {
+  assert.equal(tituloOculto(true, -30), false);
 });
 
 /* ==================== mazo de cartas ==================== */

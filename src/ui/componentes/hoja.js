@@ -23,7 +23,7 @@ export function alCerrarHoja(fn) { guardia = fn || null; }
 let retornoFoco = null;
 let inertAntes = [];
 let overflowAntes = "";
-const fondoHoja = () => [...document.querySelectorAll(".topbar, #main, #nav, #fab, #aviso-disco")];
+const fondoHoja = () => [...document.querySelectorAll(".topbar, #main, #nav, #fab, #themeBtn, #aviso-disco")];
 
 function enfocablesHoja() {
   return [...hojaIn().querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')]
