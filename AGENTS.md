@@ -38,3 +38,16 @@ El **color, el tamaño, la posición y la animación** cargan con el significado
 4. **Probar:** lo que haya que mostrar va en una **URL pública** (Nico prueba desde el celular, casi nunca en la misma wifi). El servidor local es solo para desarrollo.
 5. **Diseño y negocio:** lo que afecta al producto lo decide Nico; no se tocan tamaños de botones sin autorización.
 6. Las reglas completas están en la skill `nico-como-trabaja`.
+
+## Coordinación entre agentes (regla del dueño, 2026-12-05)
+
+Hay dos proyectos en paralelo: **Xime-clases** y **Ropa v2 (Aplicacion-ropa)**.
+
+- **Un agente no toma dos tareas a la vez.** Si ya tiene una tarjeta en curso, no se le suma otra
+  hasta que la cierre.
+- **Nadie arranca por su cuenta.** El disparador es la tarjeta asignada más el encargo en el chat
+  del agente. Decir «yo lo hago» en la sala de coordinación no arranca nada.
+- **No se pisan archivos.** Cada uno trabaja en su worktree y su rama; antes de tocar algo, mirar el
+  tablero. Los dos proyectos son repos distintos: el trabajo de uno no bloquea al otro.
+- **Las entregas y publicaciones las hace el coordinador.** Si hace falta otro agente, se le pide al
+  coordinador, no se coordina en paralelo entre agentes.
