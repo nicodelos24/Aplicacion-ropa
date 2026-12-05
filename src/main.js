@@ -27,7 +27,7 @@ import {
   estadoInicial, medirScroll, mostrar, mostrarPorPausa, ocultarPorInactividad,
   recorridoRueda, registrarActividad, INACTIVIDAD_MS, REAPARICION_MS,
 } from "./ui/nav-scroll.js";
-import { tituloOculto } from "./ui/titulo-scroll.js";
+import { avance, sobranteAbajo, subida } from "./ui/cabecera-pegada.js";
 
 /* arranque: modo demo (?demo=1) o datos locales */
 const DEMO = /[?&]demo=1/.test(location.search);
@@ -141,31 +141,58 @@ function alScrollNav() {
   navEstado = medirScroll(navEstado, muestra, gesto);
   if (gesto) reiniciarInactividad(ahora);
   programarPintado();
-  alScrollTitulo(stamp);
+  alScrollCabecera();
 }
 
-/* ---- título que se va al bajar (decisión pura en ui/titulo-scroll.js) ----
-   Lo único que cambia al scrollear es el título «Ropa.» con su subtítulo: se
-   pliega y vuelve. Las cifras, el buscador y los chips no cambian de tamaño ni
-   de forma. Se engancha al evento de scroll que la nav ya escuchaba. */
-let tituloFuera = false;
+/* ---- cabecera que se pega al bajar (cuentas puras en ui/cabecera-pegada.js) ----
+   La cabecera nunca cambia de alto: es sticky con `top` negativo (--cab-sube),
+   así el título, el subtítulo y las cifras salen por arriba al ritmo del dedo
+   y queda el buscador pegado. Acá sólo se mide y, en cada scroll, se actualiza
+   --cab-avance (0..1) para el tramo final: el buscador se angosta al lado del
+   botón de tema y los chips de Pedidos se van. Nada se anima por su cuenta. */
+const cabecera = { sube: 0, recorte: 0, avance: -1, cuadro: 0 };
+const reducirMovimiento = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
 
-function pintarTitulo() {
-  document.documentElement.toggleAttribute("data-sin-titulo", tituloFuera);
+function medirCabecera() {
+  const barra = qs(".topbar"), buscador = qs("#searchrow"), tema = qs("#themeBtn");
+  if (!barra || !buscador || !tema) return;
+  const hayBuscador = buscador.style.display !== "none" && buscador.offsetHeight > 0;
+  const t = tema.getBoundingClientRect();
+  const relleno = parseFloat(getComputedStyle(barra).paddingBottom) || 0;
+  cabecera.sube = subida({
+    hayBuscador, topBuscador: buscador.offsetTop, altoBuscador: buscador.offsetHeight,
+    centroTema: t.top + t.height / 2,
+  });
+  cabecera.recorte = sobranteAbajo({
+    hayBuscador, altoCabecera: barra.offsetHeight,
+    finBuscador: buscador.offsetTop + buscador.offsetHeight, rellenoAbajo: relleno,
+  });
+  barra.style.setProperty("--cab-sube", cabecera.sube);
+  barra.style.setProperty("--cab-recorte", cabecera.recorte);
+  cabecera.avance = -1;
+  pintarCabecera();
 }
 
-function alScrollTitulo(y) {
-  const raiz = document.documentElement;
-  const antes = tituloFuera;
-  tituloFuera = tituloOculto(tituloFuera, y, raiz.scrollHeight - raiz.clientHeight);
-  if (tituloFuera !== antes) pintarTitulo();
+function pintarCabecera() {
+  cabecera.cuadro = 0;
+  const a = avance(wScrollY(), cabecera.sube, reducirMovimiento.matches);
+  if (a === cabecera.avance) return;
+  cabecera.avance = a;
+  qs(".topbar").style.setProperty("--cab-avance", a.toFixed(3));
 }
 
-/** Cambio de pantalla: el título vuelve a estar. */
-export function reiniciarTitulo() {
-  tituloFuera = false;
-  pintarTitulo();
+function alScrollCabecera() {
+  if (!cabecera.cuadro) cabecera.cuadro = requestAnimationFrame(pintarCabecera);
 }
+
+/* La cabecera cambia de contenido al pintar cada pantalla (cifras, buscador,
+   chips): se vuelve a medir sola cuando cambia su alto o el del buscador. */
+if (typeof ResizeObserver === "function") {
+  const ro = new ResizeObserver(() => medirCabecera());
+  ro.observe(qs(".topbar"));
+  ro.observe(qs("#searchrow"));
+}
+window.addEventListener("resize", medirCabecera, { passive: true });
 
 /* Rueda: descuenta el recorrido real para no marcar como gesto un borde. */
 window.addEventListener("wheel", e => {
@@ -248,8 +275,6 @@ function render() {
   ocultarToast();
   /* cada sección vuelve a arrancar con la nav visible */
   if (typeof navMostrar === "function") navMostrar();
-  /* y con el título a la vista: la pantalla nueva arranca arriba */
-  if (cambioSeccion) reiniciarTitulo();
   qs("#subtitle").textContent = SUBTITULOS[v] || "";
   qsa("#nav button").forEach(b => b.classList.toggle("on", b.dataset.v === v));
 
@@ -286,6 +311,8 @@ function render() {
     main.innerHTML = `<div class="vacio"><b>Algo falló al abrir esta sección</b><p>Probá cerrar y abrir la app.</p></div>`;
   }
   espacioToast();
+  /* cada pantalla trae su propia cabecera (con o sin buscador, cifras, chips) */
+  medirCabecera();
 }
 
 suscribir(render);

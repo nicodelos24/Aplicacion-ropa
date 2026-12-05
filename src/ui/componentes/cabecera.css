@@ -1,53 +1,59 @@
-/* cabecera.css — la cabecera al scrollear (Ropa v2).
-   Reemplaza a la cabecera que se compactaba en variantes de 76 y 80 px: a Nico
-   no le gustó («se ve horrible, todo roto») y pidió algo mucho más simple.
+/* cabecera.css — la cabecera al bajar (Ropa v2, t_2ab2363e).
 
-   Ahora la cabecera NO se transforma. Al bajar se va sólo el título «Ropa.»
-   con su subtítulo y su espacio; las cifras, el buscador y los chips quedan
-   como están, del mismo tamaño y con la misma forma. El fondo y el blur de
-   .topbar no se tocan.
+   Pedido de Nico: arriba, la cabecera completa (título, subtítulo, cifras,
+   buscador y botón de tema); al bajar quedan SÓLO el buscador y el botón de
+   tema, que vuelve a ser fijo en la cabecera. Y que el paso sea suave.
 
-   El estado lo pone src/main.js en el <html>: data-sin-titulo. */
+   Por qué las versiones anteriores eran bruscas (medido): la cabecera cambiaba
+   de alto al plegarse, así que todo el contenido de abajo se reacomodaba solo,
+   hasta 30 px en un cuadro, y el scroll llegaba a retroceder.
 
-/* El título se pliega animando su alto máximo (52 px de fila), no con
-   display:none, para que la ida y la vuelta sean suaves y no un salto. */
-.topbar .toprow{
-  max-height:60px; opacity:1; overflow:hidden;
-  transition:max-height var(--t-med) var(--ease-out), opacity var(--t-fast) var(--ease-out);
+   Ahora la cabecera NO cambia de alto nunca. Es sticky con un `top` negativo
+   igual a lo que tiene que irse (--cab-sube, lo mide main.js): el título, el
+   subtítulo y las cifras salen por arriba exactamente al ritmo del dedo, como
+   cualquier contenido, y el buscador queda pegado arriba. No hay animación
+   que corra por su cuenta ni umbrales: si el dedo se detiene, todo se detiene.
+
+   En los últimos 60 px de esa subida (--cab-avance, de 0 a 1), el buscador se
+   angosta para dejarle lugar al botón de tema, y lo que hubiera debajo del
+   buscador (los chips de Pedidos) se va recortando.
+
+   Pantallas sin buscador (Agenda, Inicio, Historial, Ajustes): --cab-sube es 0
+   y la cabecera queda entera, como siempre. */
+
+.topbar{
+  top:calc(var(--cab-sube, 0) * -1px);
+  /* Los chips de Pedidos se recortan por abajo a medida que el buscador se
+     pega. clip-path también corta los toques: no se puede tocar lo que no se ve. */
+  clip-path:inset(0 0 calc(var(--cab-recorte, 0) * var(--cab-avance, 0) * 1px) 0);
+  /* El filete de abajo se dibuja aparte para que acompañe al recorte. */
+  border-bottom-color:transparent;
 }
-/* «Su espacio»: la separación de 12 px entre el título y las cifras se va con
-   el título. Las cifras no cambian de tamaño, sólo suben a ocupar el lugar. */
-.topbar .stats{transition:margin-top var(--t-med) var(--ease-out)}
-
-html[data-sin-titulo] .topbar .toprow{max-height:0; opacity:0}
-html[data-sin-titulo] .topbar .stats{margin-top:0}
-
-/* ---- botón de tema: burbuja flotante ----
-   Siempre visible y quieta: arriba a la derecha, con su borde superior a 14 px,
-   el mismo de la cabecera. Arriba queda en la fila del título, donde estuvo
-   siempre el botón; scrolleado, en la esquina de la última tarjeta de cifras,
-   por encima de su etiqueta (el texto de la tarjeta está a la izquierda y
-   abajo). Mismo tamaño de antes (42 × 42); sólo pasa a ser redonda y a flotar.
-
-   Por qué acá y no abajo, junto al «+» (t_10e2e722): abajo flotaba sobre la
-   lista, y ahí tapó el precio de la carta del mazo a 320. Se midieron tres
-   lugares abajo (izquierda, encima del «+», a su lado) en 7 pantallas, 2
-   anchos, 3 altos, arriba y scrolleado: los tres tapaban texto en más de 110
-   de 145 estados, y precios entre ellos. Arriba a la derecha no tapa nada con
-   la página arriba, y scrolleado se apoya sobre la esquina vacía de la última
-   tarjeta de cifras: ningún precio en los 145.
-
-   Vive fuera de .topbar porque su backdrop-filter haría que «fixed» se midiera
-   contra la cabecera y no contra la pantalla. */
-.theme-btn.burbuja{
-  position:fixed; z-index:30;
-  top:calc(var(--safe-t) + 14px); right:16px;
-  border-radius:50%;
-  box-shadow:var(--sh-2), var(--inset-hair);
+.topbar::after{
+  content:""; position:absolute; left:0; right:0; height:1px;
+  bottom:calc(var(--cab-recorte, 0) * var(--cab-avance, 0) * 1px);
+  background:color-mix(in srgb, var(--line) 80%, transparent);
+  pointer-events:none;
 }
 
-/* Con reduce-motion el título se va igual, pero de golpe. */
-@media (prefers-reduced-motion: reduce){
-  .topbar .toprow,
-  .topbar .stats{transition:none}
+/* El buscador deja lugar al botón de tema (42 px + 10 de aire) al pegarse. */
+.topbar #searchrow{margin-right:calc(var(--cab-avance, 0) * 52px)}
+.topbar #chips{opacity:calc(1 - var(--cab-avance, 0))}
+/* Las cifras se desvanecen mientras terminan de irse: si no, con el buscador
+   pegado asomaban 4 px de su borde inferior por encima de él (medido). */
+.topbar .stats{opacity:calc(1 - var(--cab-avance, 0))}
+
+/* ---- botón de tema: fijo, en su lugar de siempre ----
+   Arriba a la derecha, centrado en la fila del título, con su forma y su
+   sombra de siempre (sin burbuja). Al bajar no se mueve: el título se va por
+   debajo de él y el buscador sube a quedar a su lado, con el centro a la
+   misma altura.
+   Vive fuera de .topbar en el HTML porque el backdrop-filter de la cabecera
+   haría que «fixed» se midiera contra la cabecera, que ahora sube. */
+.theme-btn#themeBtn{
+  position:fixed; z-index:21;
+  top:calc(var(--safe-t) + 19px); right:16px;
 }
+
+/* Con reduce-motion no hay intermedios: --cab-avance pasa de 0 a 1 de una vez
+   (lo resuelve main.js). Lo demás es el scroll mismo, que maneja el dedo. */

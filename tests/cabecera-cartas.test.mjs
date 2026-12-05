@@ -1,12 +1,12 @@
-// tests/cabecera-cartas.test.mjs — decisiones puras de la cabecera (el título
-// que se va al bajar) y del mazo de la vista Cartas.
+// tests/cabecera-cartas.test.mjs — decisiones puras de la cabecera (lo que
+// queda al bajar) y del mazo de la vista Cartas.
 // Sin navegador: acá se prueba que las reglas sean las del boceto aprobado.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
-  ALTO_TITULO, UMBRAL_MUESTRA, UMBRAL_OCULTA, tituloOculto,
-} from "../src/ui/titulo-scroll.js";
+  LUGAR_TEMA, TRAMO_FINAL, avance, sobranteAbajo, subida,
+} from "../src/ui/cabecera-pegada.js";
 
 import {
   CARTAS_DETRAS, DESPLAZAMIENTO, GIRO, UMBRAL_PASE, UMBRAL_TOQUE,
@@ -14,31 +14,58 @@ import {
   iniciarArrastre, mover, normalizar, soltar,
 } from "../src/ui/cartas.js";
 
-/* ==================== título que se va al bajar ==================== */
-/* Reemplaza a la cabecera que se compactaba: ahora sólo se va el título. */
+/* ==================== cabecera que se pega al bajar ==================== */
+/* Al bajar quedan sólo el buscador y el tema. La cabecera no cambia de alto:
+   sube con el dedo hasta dejar el buscador arriba (t_2ab2363e). */
 
-test("arriba el título está; pasado el umbral se va", () => {
-  assert.equal(tituloOculto(false, 0), false);
-  assert.equal(tituloOculto(false, UMBRAL_OCULTA), false, "en el umbral justo todavía no");
-  assert.equal(tituloOculto(false, UMBRAL_OCULTA + 1), true);
+// Medidas reales a 390 px en Inventario: buscador a 159 dentro de la cabecera,
+// 48 de alto; botón de tema con el centro a 40.
+const INVENTARIO = { hayBuscador: true, topBuscador: 159, altoBuscador: 48, centroTema: 40 };
+
+test("sube justo lo necesario para dejar el buscador alineado con el botón de tema", () => {
+  const sube = subida(INVENTARIO);
+  assert.equal(sube, 143);
+  // pegado, el centro del buscador queda a la altura del centro del botón
+  assert.equal(INVENTARIO.topBuscador - sube + INVENTARIO.altoBuscador / 2, INVENTARIO.centroTema);
 });
 
-test("vuelve recién cerca de arriba: no parpadea con el dedo quieto", () => {
-  const medio = Math.round((UMBRAL_MUESTRA + UMBRAL_OCULTA) / 2);
-  assert.equal(tituloOculto(true, medio), true, "ido, un rebote a mitad de camino no lo trae");
-  assert.equal(tituloOculto(false, medio), false, "y presente, tampoco lo saca");
-  assert.equal(tituloOculto(true, UMBRAL_MUESTRA), false, "arriba del todo vuelve");
+test("sin buscador la cabecera no sube: se queda entera", () => {
+  assert.equal(subida({ ...INVENTARIO, hayBuscador: false }), 0);
+  assert.equal(sobranteAbajo({ hayBuscador: false, altoCabecera: 158, finBuscador: 0, rellenoAbajo: 10 }), 0);
 });
 
-test("en una página que casi no scrollea el título se queda", () => {
-  // Al irse, la página se acorta ALTO_TITULO px: sin esta guarda el scroll se
-  // devolvería a 0, el título volvería y así sin fin.
-  assert.equal(tituloOculto(false, 60, UMBRAL_OCULTA + ALTO_TITULO - 1), false);
-  assert.equal(tituloOculto(false, 60, UMBRAL_OCULTA + ALTO_TITULO), true);
+test("lo que hay debajo del buscador (chips de Pedidos) se recorta; sin chips, nada", () => {
+  // Pedidos a 390: cabecera 276, buscador termina en 207, relleno de abajo 10
+  assert.equal(sobranteAbajo({ hayBuscador: true, altoCabecera: 276, finBuscador: 207, rellenoAbajo: 10 }), 59);
+  // Inventario: el buscador es lo último
+  assert.equal(sobranteAbajo({ hayBuscador: true, altoCabecera: 218, finBuscador: 208, rellenoAbajo: 10 }), 0);
 });
 
-test("un scroll negativo (rebote de iOS) cuenta como arriba", () => {
-  assert.equal(tituloOculto(true, -30), false);
+test("el buscador se angosta y los chips se van sólo en el tramo final, y de a poco", () => {
+  const sube = subida(INVENTARIO);
+  assert.equal(avance(0, sube), 0, "arriba, nada");
+  assert.equal(avance(sube - TRAMO_FINAL, sube), 0, "hasta el tramo final, nada");
+  assert.equal(avance(sube - TRAMO_FINAL / 2, sube), 0.5, "a mitad del tramo, a mitad");
+  assert.equal(avance(sube, sube), 1, "pegado, completo");
+  assert.equal(avance(sube + 500, sube), 1, "más abajo sigue completo");
+  // continuo: ningún píxel de scroll provoca un salto mayor que un píxel de tramo
+  for (let y = 0; y < sube + 20; y++) {
+    assert.ok(avance(y + 1, sube) - avance(y, sube) <= 1 / TRAMO_FINAL + 1e-9, `salto en y=${y}`);
+  }
+});
+
+test("con prefers-reduced-motion no hay intermedios", () => {
+  const sube = subida(INVENTARIO);
+  assert.equal(avance(sube - 1, sube, true), 0);
+  assert.equal(avance(sube, sube, true), 1);
+});
+
+test("rebote de iOS (scroll negativo) cuenta como arriba", () => {
+  assert.equal(avance(-40, subida(INVENTARIO)), 0);
+});
+
+test("el lugar que se le deja al botón alcanza para el botón de 42 px", () => {
+  assert.ok(LUGAR_TEMA >= 42 + 8);
 });
 
 /* ==================== mazo de cartas ==================== */
