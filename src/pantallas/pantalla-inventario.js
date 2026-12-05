@@ -19,9 +19,9 @@ import { esFotoDemo } from "../datos/fotos-demo.js";
 import { ayudaHTML, cablearAyudas } from "../ui/componentes/ayuda.js";
 import { agruparPorSeccion } from "../nucleo/secciones.js";
 import {
-  capas, estadoInicial as mazoInicial, etiquetaIndice, fueArrastre,
-  iniciarArrastre, mover, soltar,
+  INCLINACION_MAX, avanceDetras, capas, estadoInicial as mazoInicial, etiquetaIndice, inclinacion,
 } from "../ui/cartas.js";
+import { animarResorte, cablearArrastre, movimientoReducido } from "../ui/arrastre.js";
 import { normalizar } from "../nucleo/buscador.js";
 import {
   ORDENES, ORDEN_DEFECTO, categoriaValida, filtrarInventario, ordenarInventario,
@@ -239,7 +239,16 @@ function cartaHTML(i) {
   </article>`;
 }
 
-/** Cablea cada mazo de la pantalla: pinta sus capas y escucha el arrastre. */
+/** Cablea cada mazo de la pantalla: pinta sus capas y escucha el arrastre.
+ *  El gesto (punteros, umbral, resorte) es el compartido de ui/arrastre.js;
+ *  acá sólo se dice cómo se ve cada momento (pedido de Nico, t_73cea6af):
+ *  - arrastrando: la carta sigue al dedo y se inclina un poco; la de atrás se
+ *    va acercando y llega a su lugar justo en el umbral;
+ *  - sin pasar: vuelve sola con resorte;
+ *  - pasando: sale de costado desvaneciéndose y la siguiente se asienta con
+ *    un rebote chico;
+ *  - en la primera y la última: resistencia elástica (el mazo ya no da la
+ *    vuelta). Con prefers-reduced-motion, todo directo. */
 function cablearMazos(main) {
   qsa(".mazo", main).forEach(nodo => {
     const grupoId = nodo.dataset.mazo === "sin" ? null : nodo.dataset.mazo;
@@ -248,59 +257,61 @@ function cablearMazos(main) {
     let estado = mazoInicial(prendas.length);
     const pista = nodo.querySelector(".mazo-pista");
     const indice = nodo.querySelector(".mazo-indice");
+    const ancho = () => pista.getBoundingClientRect().width || 242;
+    let cortarResorte = () => {}, salida = null;
 
-    const pintar = (animar = true) => {
-      pista.classList.toggle("sin-animar", !animar);
+    const pintar = (asentar = false) => {
+      pista.classList.add("sin-animar");
+      pista.style.setProperty("--avance", "0");
       pista.innerHTML = capas(estado)
         .map(c => `<div class="mazo-capa" data-capa="${c.capa}" style="--x:${c.x}px; --giro:${c.giro}deg; --capa:${c.capa}">${cartaHTML(prendas[c.indice])}</div>`)
         .join("");
+      if (asentar) pista.querySelector('[data-capa="0"]')?.classList.add("asienta");
       if (indice) indice.textContent = etiquetaIndice(estado);
     };
-    /* Mientras el dedo arrastra NO se repinta el mazo: sólo se corre la carta
-       del frente moviendo su variable. Reconstruir el HTML en cada movimiento
-       destruía el nodo que había originado el gesto y el navegador respondía
-       con un `pointercancel`, así que el arrastre se cortaba al primer píxel
-       y la carta nunca pasaba. Además es mucho más barato. */
+    /* Mientras el dedo arrastra NO se repinta el mazo: sólo cambian variables
+       de la carta del frente y de la pista (ver ui/arrastre.js). */
     const seguirDedo = dx => {
       const frente = pista.querySelector('[data-capa="0"]');
-      if (frente) frente.style.setProperty("--x", `${dx}px`);
+      if (!frente) return;
+      frente.style.setProperty("--x", `${dx}px`);
+      frente.style.setProperty("--inclina", `${inclinacion(dx, ancho()).toFixed(2)}deg`);
+      pista.style.setProperty("--avance", avanceDetras(dx, ancho()).toFixed(3));
     };
-    pintar(false);
-
-    /* Un solo juego de escuchas con Pointer Events: el mismo gesto sirve para
-       dedo, lápiz y mouse, así que arrastrar funciona también en escritorio
-       sin escribir dos caminos. */
-    let x0 = 0, idPuntero = null;
-    nodo.addEventListener("pointerdown", e => {
-      if (prendas.length <= 1) return;
-      idPuntero = e.pointerId;
-      x0 = e.clientX;
-      estado = iniciarArrastre(estado);
-      pista.classList.add("sin-animar");
-      nodo.setPointerCapture(idPuntero);
-    });
-    nodo.addEventListener("pointermove", e => {
-      if (e.pointerId !== idPuntero || !estado.arrastrando) return;
-      estado = mover(estado, e.clientX - x0);
-      seguirDedo(estado.arrastre);
-    });
-    const terminar = e => {
-      if (e.pointerId !== idPuntero) return;
-      const hubo = fueArrastre(estado.arrastre);
-      estado = soltar(estado, pista.getBoundingClientRect().width || 242);
-      idPuntero = null;
+    const terminarSalida = () => {
+      clearTimeout(salida);
+      salida = null;
       pintar(true);
-      /* Un arrastre no es un toque: si se arrastró, no se abre la foto. */
-      if (hubo) nodo.dataset.tragarClic = "1";
     };
-    nodo.addEventListener("pointerup", terminar);
-    nodo.addEventListener("pointercancel", terminar);
-    /* Cinturón además del CSS: si algún navegador igual intenta arrastrar la
-       foto, se le niega acá y el gesto sigue siendo del mazo. */
-    nodo.addEventListener("dragstart", e => e.preventDefault());
+    pintar();
+
+    cablearArrastre(nodo, {
+      estado: () => estado,
+      guardar: e => { estado = e; },
+      ancho,
+      empezar: () => pista.classList.add("sin-animar"),
+      pintar: seguirDedo,
+      interrumpir: () => { cortarResorte(); if (salida) terminarSalida(); },
+      volver: (dx, v) => {
+        pista.classList.add("sin-animar");
+        cortarResorte = animarResorte(dx, v, seguirDedo);
+      },
+      pasar: (paso, dx) => {
+        const frente = pista.querySelector('[data-capa="0"]');
+        if (movimientoReducido() || !frente) { pintar(); return; }
+        /* Sale de costado (para el lado del dedo) desvaneciéndose, y la de
+           atrás termina de acercarse con la transición de siempre. */
+        const lado = Math.sign(dx) || -paso;
+        pista.classList.remove("sin-animar");
+        frente.classList.add("saliendo");
+        frente.style.setProperty("--x", `${lado * ancho() * 1.25}px`);
+        frente.style.setProperty("--inclina", `${lado * INCLINACION_MAX}deg`);
+        if (paso > 0) pista.style.setProperty("--avance", "1");
+        salida = setTimeout(terminarSalida, 200);
+      },
+    });
 
     nodo.addEventListener("click", e => {
-      if (nodo.dataset.tragarClic) { delete nodo.dataset.tragarClic; return; }
       const carta = e.target.closest(".carta");
       if (!carta) return;
       abrirLightbox((prendas.find(p => p.id === carta.dataset.id) || {}).photo);

@@ -491,8 +491,12 @@ html[data-theme="light"] .cli-wa.none{color:#4d5168}
   --ancho-carta:min(148px, 52%);
   --paso-carta:min(106px, (100% - var(--ancho-carta) - 20px) / var(--huecos));
   position:relative; isolation:isolate; height:172px; margin-top:14px;
+  /* Se desliza con el dedo (ui/arrastre.js): el gesto horizontal es del
+     abanico y el vertical sigue scrolleando la hoja. */
+  touch-action:pan-y; user-select:none; -webkit-user-select:none;
 }
 .dcards:empty{display:none}
+.dcards img{-webkit-user-drag:none; user-drag:none}
 .dcard{
   --sube:0px; --escala:1;
   position:absolute; left:calc((100% - var(--ancho-carta)) / 2 + var(--lado) * var(--paso-carta)); top:22px;
@@ -500,9 +504,15 @@ html[data-theme="light"] .cli-wa.none{color:#4d5168}
   width:var(--ancho-carta); height:142px; overflow:hidden;
   background:var(--card2); border:1px solid var(--line-strong); border-radius:var(--r-lg);
   box-shadow:var(--sh-2); z-index:var(--nivel);
-  transform:translateY(var(--sube)) rotate(var(--giro)) scale(var(--escala));
+  /* --dx e --inclina: lo que el dedo corre y ladea la del frente (0 en reposo). */
+  transform:translateX(var(--dx, 0px)) translateY(var(--sube)) rotate(calc(var(--giro) + var(--inclina, 0deg))) scale(var(--escala));
   transition:transform var(--t-slow) var(--ease-out), box-shadow var(--t-med);
 }
+/* Mientras el dedo arrastra, las tarjetas van pegadas a él, sin transición. */
+.dcards.arrastrando .dcard{transition:box-shadow var(--t-med)}
+/* La que queda al frente después de deslizar se asienta con un rebote chico. */
+.dcard.asienta{animation:cartaAsienta 320ms var(--ease-out)}
+@media (prefers-reduced-motion: reduce){ .dcard.asienta{animation:none} }
 .dcard[aria-pressed="true"]{
   --sube:-10px; --escala:1.04;
   box-shadow:var(--sh-3), 0 0 0 2px var(--acc);
@@ -523,11 +533,13 @@ html[data-theme="light"] .cli-wa.none{color:#4d5168}
 .dcards:has(.dcard[aria-pressed="true"]) .dcard[aria-pressed="false"] .dcard-txt{opacity:0}
 .dcards:has(.dcard:nth-child(2):last-child) .dcard[aria-pressed="false"] .dcard-txt{opacity:1}
 .dcards:has(.dcard:nth-child(2):last-child){--paso-carta:min(56px, (100% - var(--ancho-carta) - 20px) / var(--huecos))}
-.dcards:has(.dcard:nth-child(3)) .dcard{transform:translateY(var(--sube)) rotate(var(--gira, var(--giro))) scale(var(--escala))}
+.dcards:has(.dcard:nth-child(3)) .dcard{transform:translateX(var(--dx, 0px)) translateY(var(--sube)) rotate(calc(var(--gira, var(--giro)) + var(--inclina, 0deg))) scale(var(--escala))}
 /* La selección queda por encima desde el primer render y al cambiar de carta. */
 .dcard.dcard-frente{z-index:calc(var(--nivel) + var(--huecos, 1))}
 /* pie del abanico: sólo la ayuda «?» (editar Artikel es en el visor a doble toque) */
 .dcards-pie{display:flex; align-items:center; justify-content:center; gap:8px; margin-top:4px}
+/* «2 / 4»: en qué tarjeta estás (el mismo pie que el mazo de Cartas). */
+.dcards-indice{font-size:12px; font-weight:700; color:var(--mut)}
 .dcard-editar{
   min-width:44px; min-height:44px; display:inline-flex; align-items:center; justify-content:center; gap:6px;
   padding:0 11px; border-radius:12px; background:var(--card2); color:var(--txt);

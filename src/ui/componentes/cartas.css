@@ -30,7 +30,9 @@
 
 .mazo-capa{
   position:absolute; inset:0;
-  transform:translateX(var(--x)) rotate(var(--giro));
+  /* --inclina: lo que se ladea la carta del frente mientras se arrastra (0 en
+     reposo, así que quieta se ve igual que siempre). */
+  transform:translateX(var(--x)) rotate(calc(var(--giro) + var(--inclina, 0deg)));
   /* Las de atrás se van achicando: da profundidad sin sombras extra. */
   scale:calc(1 - var(--capa) * .035);
   transform-origin:50% 100%;
@@ -40,6 +42,23 @@
 /* Mientras el dedo arrastra no hay transición: la carta tiene que ir pegada
    al dedo, no persiguiéndolo. La clase la pone y la saca el cableado. */
 .mazo-pista.sin-animar .mazo-capa{transition:none}
+
+/* La de atrás se acerca mientras arrastrás (--avance de 0 a 1, lo pone el
+   gesto en la pista): se endereza, se corre a su lugar y crece. En el umbral
+   ya está donde va a quedar, así que al pasar no hay salto. */
+.mazo-capa[data-capa="1"]{
+  transform:translateX(calc(var(--x) * (1 - var(--avance, 0)))) rotate(calc(var(--giro) * (1 - var(--avance, 0))));
+  scale:calc(1 - .035 * (1 - var(--avance, 0)));
+}
+
+/* Al pasar: la del frente sale de costado desvaneciéndose (200 ms)... */
+.mazo-capa.saliendo{
+  opacity:0;
+  transition:transform 200ms cubic-bezier(.4,0,1,1), opacity 200ms linear;
+}
+/* ...y la nueva se asienta con un rebote chico. */
+.mazo-capa.asienta{animation:cartaAsienta 320ms var(--ease-out)}
+@keyframes cartaAsienta{0%{scale:.965} 55%{scale:1.018} 100%{scale:1}}
 
 /* La del frente es la única que se toca: las de atrás son decorado, y dejarlas
    clicables haría que el dedo abriera la foto equivocada. */
@@ -74,4 +93,5 @@
 
 @media (prefers-reduced-motion: reduce){
   .mazo-capa{transition:none}
+  .mazo-capa.asienta{animation:none}
 }

@@ -1322,7 +1322,7 @@ test("PWA: el ícono existe, la app carga como módulo y el service worker cache
   const cssMain = fs.readFileSync(path.join(RAIZ, "src/main.css"), "utf8");
   assert.match(cssMain, /base\.css\?v=3/, "el recorte del deslizo de la agenda entra con versión propia");
   assert.match(cssMain, /capas\.css\?v=6/, "el aviso de guardado, el visor y el gesto de cierre entran con versión propia");
-  assert.match(cssMain, /componentes\.css\?v=10/, "los estilos de usabilidad y fotos de contacto entran con versión propia");
+  assert.match(cssMain, /componentes\.css\?v=11/, "el abanico del detalle que se desliza con el dedo entra con versión propia");
   assert.match(cssMain, /secciones\.css\?v=4/, "los estilos de secciones entran con versión propia");
   assert.match(cssMain, /filtros\.css\?v=1/, "los estilos del buscador con filtros entran con versión propia");
   assert.match(cssMain, /picker\.css\?v=1/, "los estilos del selector del pedido por sección entran con versión propia");

@@ -10,8 +10,9 @@ import {
 
 import {
   CARTAS_DETRAS, DESPLAZAMIENTO, GIRO, UMBRAL_PASE, UMBRAL_TOQUE,
-  capas, estadoInicial as mazoInicial, etiquetaIndice, fueArrastre, ir,
-  iniciarArrastre, mover, normalizar, soltar,
+  INCLINACION_MAX, VELOCIDAD_PASE, avanceDetras, capas, elastico, enReposo,
+  estadoInicial as mazoInicial, etiquetaIndice, fueArrastre, inclinacion, ir,
+  iniciarArrastre, mover, normalizar, pasoResorte, puedeIr, soltar,
 } from "../src/ui/cartas.js";
 
 /* ==================== cabecera que se pega al bajar ==================== */
@@ -109,10 +110,77 @@ test("si un rótulo de las cifras pasaría debajo del botón, las cifras van por
 
 /* ==================== mazo de cartas ==================== */
 
-test("el índice es circular: pasar la última vuelve a la primera", () => {
+test("normalizar sanea cualquier índice", () => {
   assert.equal(normalizar(6, 6), 0);
   assert.equal(normalizar(-1, 6), 5);
   assert.equal(normalizar(0, 0), 0, "sin cartas no se divide por cero");
+});
+
+/* Nico (t_73cea6af): «en el primer/último elemento, resistencia elástica, que
+   se note que no hay más». El mazo deja de ser circular. */
+test("el mazo tiene principio y fin: de la última no se salta a la primera", () => {
+  assert.equal(puedeIr(mazoInicial(6), 1), true);
+  assert.equal(puedeIr(mazoInicial(6), -1), false, "antes de la primera no hay nada");
+  assert.equal(puedeIr(ir(mazoInicial(6), 5), 1), false, "después de la última tampoco");
+  const ultima = soltar(mover(iniciarArrastre(ir(mazoInicial(6), 5)), -500), 242);
+  assert.equal(ultima.indice, 5);
+  assert.equal(ultima.paso, 0);
+  const primera = soltar(mover(iniciarArrastre(mazoInicial(6)), 500), 242);
+  assert.equal(primera.indice, 0);
+});
+
+test("en los extremos el arrastre cede cada vez menos (resistencia elástica)", () => {
+  const ancho = 242;
+  const ultima = iniciarArrastre(ir(mazoInicial(6), 5));
+  const a = mover(ultima, -40).arrastre, b = mover(ultima, -120).arrastre, c = mover(ultima, -400).arrastre;
+  assert.ok(a < 0 && Math.abs(a) < 40, "cede menos que el dedo");
+  assert.ok(Math.abs(b) > Math.abs(a) && Math.abs(c) > Math.abs(b), "pero sigue cediendo: se nota el elástico");
+  assert.ok(Math.abs(c) < ancho * UMBRAL_PASE, "y nunca llega a parecer un pase");
+  assert.equal(elastico(0, ancho), 0);
+  // hacia el lado en que sí hay cartas, la carta va pegada al dedo
+  assert.equal(mover(ultima, 120).arrastre, 120);
+});
+
+test("un deslizamiento rápido pasa aunque sea corto; uno lento no", () => {
+  const e = mover(iniciarArrastre(mazoInicial(6)), -40); // menos que el 28 % de 242
+  assert.equal(soltar(e, 242, 0).indice, 0, "lento: vuelve");
+  assert.equal(soltar(e, 242, -(VELOCIDAD_PASE + 0.1)).indice, 1, "rápido hacia la izquierda: pasa");
+  assert.equal(soltar(e, 242, VELOCIDAD_PASE + 0.1).indice, 0, "rápido pero para el otro lado: no pasa");
+  const toque = mover(iniciarArrastre(mazoInicial(6)), -6);
+  assert.equal(soltar(toque, 242, -3).indice, 0, "un roce de 6 px nunca pasa, por rápido que sea");
+});
+
+test("soltar dice para qué lado se pasó", () => {
+  assert.equal(soltar(mover(iniciarArrastre(mazoInicial(6)), -200), 242).paso, 1);
+  assert.equal(soltar(mover(iniciarArrastre(ir(mazoInicial(6), 3)), 200), 242).paso, -1);
+  assert.equal(soltar(mover(iniciarArrastre(mazoInicial(6)), -20), 242).paso, 0);
+});
+
+test("la carta se inclina con el arrastre, poco y con tope", () => {
+  assert.equal(inclinacion(0, 242), 0);
+  assert.ok(inclinacion(-60, 242) < 0 && inclinacion(60, 242) > 0, "hacia el lado del dedo");
+  assert.equal(inclinacion(-5000, 242), -INCLINACION_MAX);
+  assert.ok(INCLINACION_MAX <= 12, "levemente");
+});
+
+test("la de atrás se acerca a medida que avanzás, y llega al umbral", () => {
+  assert.equal(avanceDetras(0, 242), 0);
+  assert.equal(avanceDetras(-242 * UMBRAL_PASE / 2, 242), 0.5);
+  assert.equal(avanceDetras(-242 * UMBRAL_PASE, 242), 1);
+  assert.equal(avanceDetras(-900, 242), 1);
+});
+
+test("al soltar sin pasar, vuelve sola con resorte: rebota poco y se asienta", () => {
+  let s = { x: -60, v: 0 }, t = 0, pasoMax = 0;
+  while (!enReposo(s) && t < 2000) { const n = pasoResorte(s, 16); pasoMax = Math.max(pasoMax, n.x); s = n; t += 16; }
+  assert.ok(enReposo(s), "se detiene");
+  assert.ok(t <= 700, `en menos de 0,7 s (tardó ${t} ms)`);
+  assert.ok(pasoMax > 0, "pasa un poco del lugar: se siente el resorte");
+  assert.ok(pasoMax < 60 * 0.15, "pero rebota menos del 15 %");
+  // con cuadros irregulares (un teléfono cargado) no se dispara
+  let r = { x: 120, v: 0 };
+  for (let i = 0; i < 40; i++) r = pasoResorte(r, i % 3 ? 16 : 48);
+  assert.ok(Math.abs(r.x) < 2);
 });
 
 test("arrastrar a la izquierda trae la siguiente", () => {
@@ -184,6 +252,11 @@ test("con pocas prendas no se inventan cartas detrás", () => {
   assert.equal(capas(mazoInicial(2)).length, 2);
   assert.equal(capas(mazoInicial(1)).length, 1);
   assert.deepEqual(capas(mazoInicial(0)), []);
+});
+
+test("cerca del final quedan menos cartas detrás: se ve que se termina", () => {
+  assert.equal(capas(ir(mazoInicial(6), 4)).length, 2, "la quinta: sólo la sexta detrás");
+  assert.equal(capas(ir(mazoInicial(6), 5)).length, 1, "la última: sola");
 });
 
 test("la del frente sigue al dedo mientras se arrastra", () => {

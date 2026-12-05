@@ -20,6 +20,8 @@ import { abrirEditorPedido } from "./pantalla-pedido-editor.js";
 import { abrirEditorArticulo } from "./pantalla-pedido-item-editor.js";
 import { plantilla } from "../ui/plantilla.js";
 import { ayudaHTML, cablearAyudas } from "../ui/componentes/ayuda.js";
+import { avancePase, estadoInicial as mazoInicial, etiquetaIndice, inclinacion, ir } from "../ui/cartas.js";
+import { animarResorte, cablearArrastre, movimientoReducido } from "../ui/arrastre.js";
 
 /* fracción "pagadas/total" para la barra de cuotas (en 8avos, sin estilo inline) */
 function fraccion(pagadas, cuotas, pasos = 24) {
@@ -71,6 +73,8 @@ export function abrirDetallePedido(id) {
     estados,
     fecha: o.fecha ? `<span class="det-fecha">${ICONO.cal} ${fdateShort(o.fecha)}</span>` : "",
     dcards,
+    indice: items.length > 1
+      ? `<span class="dcards-indice monto" id="dIndice" aria-live="polite">${Math.floor(items.length / 2) + 1} / ${items.length}</span>` : "",
     total: fmt(total(o)),
     cuotasHtml: o.estado === "due" ? plantilla(BLOQUE_CUOTAS, {
       r: fraccion(pagadas, cuotas),
@@ -106,6 +110,22 @@ export function abrirDetallePedido(id) {
     });
   };
   dstack.style.setProperty("--huecos", Math.max(1, huecos));
+  /* El índice del pie («2 / 4») acompaña a la tarjeta del frente. */
+  let mazo = ir(mazoInicial(cartas.length), activa);
+  const indice = qs("#dIndice");
+  const elegir = (i, asentar = false) => {
+    cartas[activa]?.setAttribute("aria-pressed", "false");
+    activa = i;
+    mazo = ir(mazo, i);
+    cartas[i].setAttribute("aria-pressed", "true");
+    actualizarFrente();
+    if (indice) indice.textContent = etiquetaIndice(mazo);
+    if (asentar && !movimientoReducido()) {
+      cartas[i].classList.remove("asienta");
+      void cartas[i].offsetWidth;
+      cartas[i].classList.add("asienta");
+    }
+  };
   cartas.forEach((c, i) => {
     const lado = i - huecos / 2;
     c.style.setProperty("--lado", lado);
@@ -114,11 +134,67 @@ export function abrirDetallePedido(id) {
       c.focus({ preventScroll: true });
       /* segundo toque sobre la tarjeta que está al frente: amplía su foto */
       if (activa === i) { ampliar(i); return; }
-      cartas[activa]?.setAttribute("aria-pressed", "false");
-      activa = i;
-      c.setAttribute("aria-pressed", "true");
-      actualizarFrente();
+      elegir(i);
     };
+    c.addEventListener("animationend", () => c.classList.remove("asienta"));
+  });
+
+  /* Deslizar el abanico con el dedo (t_73cea6af): el mismo gesto que el mazo
+     de Cartas (ui/arrastre.js). La del frente sigue al dedo y se inclina; la
+     vecina hacia ese lado se levanta de a poco y, al pasar el umbral, queda al
+     frente con un rebote chico. Sin pasar, vuelve sola con resorte. En la
+     primera y la última, resistencia elástica. Los toques siguen como antes:
+     uno elige, el segundo sobre la del frente amplía la foto. */
+  const anchoCarta = () => cartas[0]?.offsetWidth || 148;
+  let vecina = null, cortarResorte = () => {};
+  const soltarVecina = () => {
+    if (!vecina) return;
+    vecina.style.removeProperty("--sube");
+    vecina.style.removeProperty("--escala");
+    vecina = null;
+  };
+  const seguirDedo = dx => {
+    const frente = cartas[activa];
+    if (!frente) return;
+    frente.style.setProperty("--dx", `${dx}px`);
+    frente.style.setProperty("--inclina", `${inclinacion(dx, anchoCarta()).toFixed(2)}deg`);
+    const otra = cartas[activa + (dx < 0 ? 1 : -1)] || null;
+    if (otra !== vecina) soltarVecina();
+    vecina = dx ? otra : null;
+    if (vecina) {
+      const p = avancePase(dx, anchoCarta());
+      vecina.style.setProperty("--sube", `${(-10 * p).toFixed(1)}px`);
+      vecina.style.setProperty("--escala", (1 + 0.04 * p).toFixed(4));
+    }
+  };
+  const quieta = carta => {
+    carta.style.removeProperty("--dx");
+    carta.style.removeProperty("--inclina");
+  };
+  if (cartas.length > 1) cablearArrastre(dstack, {
+    estado: () => mazo,
+    guardar: e => { mazo = e; },
+    ancho: anchoCarta,
+    empezar: () => dstack.classList.add("arrastrando"),
+    pintar: seguirDedo,
+    interrumpir: () => cortarResorte(),
+    volver: (dx, v) => {
+      dstack.classList.add("arrastrando");
+      cortarResorte = animarResorte(dx, v, seguirDedo, () => {
+        quieta(cartas[activa]);
+        soltarVecina();
+        dstack.classList.remove("arrastrando");
+      });
+    },
+    pasar: paso => {
+      /* La que estaba al frente vuelve a su lugar en el abanico con la
+         transición de siempre; la vecina queda al frente y se asienta. */
+      const antes = cartas[activa];
+      dstack.classList.remove("arrastrando");
+      soltarVecina();
+      quieta(antes);
+      elegir(activa + paso, true);
+    },
   });
 
   qs("#hClose").onclick = intentarCerrarHoja;
@@ -222,7 +298,8 @@ const HOJA = `
     </div>
     <div class="dcards" id="dstack">{{dcards}}</div>
     <div class="dcards-pie">
-      ${ayudaHTML("Tocá una tarjeta para traerla al frente; tocá dos veces para ampliar el artículo y desde el visor podés editarlo.", "Cómo usar las tarjetas")}
+      ${ayudaHTML("Deslizá las tarjetas con el dedo, o tocá una, para traerla al frente; tocá dos veces para ampliar el artículo y desde el visor podés editarlo.", "Cómo usar las tarjetas")}
+      {{indice}}
     </div>
     <div class="totalbar"><span>Total</span><b class="monto">{{total}}</b></div>
     {{cuotasHtml}}
