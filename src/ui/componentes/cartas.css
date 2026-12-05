@@ -1,0 +1,77 @@
+/* cartas.css — vista «Cartas» del inventario (Ropa v2, boceto 3785cf4).
+   Un mazo: la prenda del frente y las siguientes asomando detrás, que se pasan
+   arrastrando. La carta es la MISMA .inv-card del inventario: mismas
+   superficies, mismo borde, misma tipografía. Acá sólo se define cómo se
+   apilan y cómo se mueven. */
+
+.mazo{
+  position:relative;
+  /* El gesto es horizontal: el navegador se queda con el scroll vertical y
+     nosotros con el arrastre lateral. Sin esto, en el teléfono el dedo
+     scrollea la página en diagonal y la carta no sigue bien. */
+  touch-action:pan-y;
+  user-select:none; -webkit-user-select:none;
+  padding:6px 0 2px;
+}
+/* Con el ratón, arrastrar una foto largaba el arrastre nativo de imágenes del
+   navegador, que se queda con el puntero y manda un `pointercancel`: el mazo
+   se cortaba al primer píxel. Con el dedo no pasaba, así que sólo se veía en
+   escritorio. */
+.mazo img{-webkit-user-drag:none; user-drag:none}
+
+/* La pista reserva el alto del mazo: las capas van en posición absoluta, así
+   que sin esto el contenedor colapsaría y el cajón de abajo subiría. */
+.mazo-pista{
+  position:relative;
+  max-width:242px;              /* el ancho de carta del boceto */
+  margin:0 auto;
+  aspect-ratio:242 / 330;       /* foto cuadrada + cuerpo con nombre y precio */
+}
+
+.mazo-capa{
+  position:absolute; inset:0;
+  transform:translateX(var(--x)) rotate(var(--giro));
+  /* Las de atrás se van achicando: da profundidad sin sombras extra. */
+  scale:calc(1 - var(--capa) * .035);
+  transform-origin:50% 100%;
+  z-index:calc(10 - var(--capa));
+  transition:transform var(--t-med) var(--ease-out), scale var(--t-med) var(--ease-out);
+}
+/* Mientras el dedo arrastra no hay transición: la carta tiene que ir pegada
+   al dedo, no persiguiéndolo. La clase la pone y la saca el cableado. */
+.mazo-pista.sin-animar .mazo-capa{transition:none}
+
+/* La del frente es la única que se toca: las de atrás son decorado, y dejarlas
+   clicables haría que el dedo abriera la foto equivocada. */
+.mazo-capa[data-capa="0"]{cursor:grab}
+.mazo-capa:not([data-capa="0"]){pointer-events:none}
+.mazo-pista:active .mazo-capa[data-capa="0"]{cursor:grabbing}
+
+/* Las de atrás se apagan un poco para que el frente mande. */
+.mazo-capa:not([data-capa="0"]) .carta{filter:brightness(.97)}
+
+.mazo .carta{
+  height:100%;
+  display:flex; flex-direction:column;
+  cursor:inherit;
+}
+/* La tarjeta del mazo no se levanta al pasar el mouse ni se hunde al tocar:
+   ese gesto ya lo tiene el arrastre y los dos juntos se pelean. */
+.mazo .carta:hover{transform:none}
+.mazo .carta:active{transform:none}
+.mazo .carta .inv-foto{aspect-ratio:1}
+.mazo .carta .inv-cuerpo{flex:1; display:flex; flex-direction:column; justify-content:center}
+.mazo .carta .inv-cuerpo h4{font-size:15px}
+.mazo .carta .inv-cuerpo p{font-size:14px; font-weight:700; color:var(--acc-text)}
+
+/* El pie: en qué carta estás. Sin texto instructivo: el mazo se entiende
+   mirando, y el índice sólo dice cuántas hay. */
+.mazo-pie{
+  display:flex; justify-content:flex-end;
+  max-width:242px; margin:9px auto 0;
+}
+.mazo-indice{font-size:12px; font-weight:700; color:var(--mut)}
+
+@media (prefers-reduced-motion: reduce){
+  .mazo-capa{transition:none}
+}

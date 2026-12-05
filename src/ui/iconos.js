@@ -33,6 +33,8 @@ export const ICONO = {
   /* inventario: vista grilla / lista y selector de orden (decisión 1) */
   grilla: SVG(`<rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/>`),
   filas: SVG(`<rect x="3.5" y="4.5" width="5" height="5" rx="1.6"/><rect x="3.5" y="14.5" width="5" height="5" rx="1.6"/><path d="M11.5 7h9M11.5 17h9"/>`),
+  /* Mazo: una carta al frente y otra asomando detrás, como la vista Cartas. */
+  cartas: SVG(`<rect x="3" y="6.5" width="12" height="14" rx="2.4"/><path d="M8.2 6.5V5.3A1.8 1.8 0 0 1 10 3.5h8.2A1.8 1.8 0 0 1 20 5.3v11.4a1.8 1.8 0 0 1-1.8 1.8H17"/>`),
   ordenar: SVG(`<path d="M7 4v16m0 0-3-3m3 3 3-3M13 7h7M13 12h5M13 17h3"/>`),
   tel: SVG(`<path d="M5.5 3.5h3.6l1.5 4.2-2 1.6a12.5 12.5 0 0 0 5.9 5.9l1.6-2 4.2 1.5v3.6a1.6 1.6 0 0 1-1.8 1.6C10.5 19.3 4.7 13.5 4 5.3a1.6 1.6 0 0 1 1.5-1.8z"/>`),
   flecha: SVG(`<path d="M4 12h15m0 0-5.5-5.5M19 12l-5.5 5.5"/>`),

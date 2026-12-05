@@ -18,6 +18,10 @@ import { ICONO, VACIO_SVG, svgCategoria } from "../ui/iconos.js";
 import { esFotoDemo } from "../datos/fotos-demo.js";
 import { ayudaHTML, cablearAyudas } from "../ui/componentes/ayuda.js";
 import { agruparPorSeccion } from "../nucleo/secciones.js";
+import {
+  capas, estadoInicial as mazoInicial, etiquetaIndice, fueArrastre,
+  iniciarArrastre, mover, soltar,
+} from "../ui/cartas.js";
 import { normalizar } from "../nucleo/buscador.js";
 import {
   ORDENES, ORDEN_DEFECTO, categoriaValida, filtrarInventario, ordenarInventario,
@@ -75,7 +79,9 @@ function cajonHTML(grupo, { conAcciones, modo = "grilla", usos = new Map() }) {
     : "";
   const cuerpo = modo === "lista"
     ? `<div class="inv-lista stagger">${grupo.productos.map(i => filaHTML(i, { seccionNombre: grupo.nombre, usos })).join("")}</div>`
-    : `<div class="inv stagger">${grupo.productos.map(cardHTML).join("")}</div>`;
+    : modo === "cartas"
+      ? mazoHTML(grupo)
+      : `<div class="inv stagger">${grupo.productos.map(cardHTML).join("")}</div>`;
   return `<section class="sec${abierto ? "" : " plegada"}" data-sec-grupo="${esc(id)}">
     <div class="sec-cab">
       <button class="sec-toggle" data-sec-toggle="${esc(id)}" aria-expanded="${abierto}" aria-controls="sec-body-${esc(id)}" aria-label="${verbo} las prendas de ${esc(grupo.nombre)}">
@@ -93,11 +99,27 @@ function cajonHTML(grupo, { conAcciones, modo = "grilla", usos = new Map() }) {
   </section>`;
 }
 
+/** Vistas del inventario, en el orden en que las cicla el botón.
+    El botón nombra la vista que abrirá el próximo toque, como ya hacía con
+    dos; sumar una tercera no le cambia la forma ni el alto. */
+const VISTAS = ["lista", "grilla", "cartas"];
+const ICONO_VISTA = { lista: "filas", grilla: "grilla", cartas: "cartas" };
+const NOMBRE_VISTA = { lista: "Lista", grilla: "Grilla", cartas: "Cartas" };
+
+export function vistaValida(v) {
+  return VISTAS.includes(v) ? v : "grilla";
+}
+
+/** La que abre el próximo toque: Lista → Grilla → Cartas → Lista. */
+export function siguienteVista(v) {
+  return VISTAS[(VISTAS.indexOf(vistaValida(v)) + 1) % VISTAS.length];
+}
+
 /** Barra del inventario: chips de categoría con contador y orden + vista. */
 function barraHTML(inventario, visibles = inventario) {
   const cats = categoriasConConteo(inventario);
   const actual = categoriaValida(vista.invCategoria);
-  const lista = vista.invVista === "lista";
+  const proxima = siguienteVista(vista.invVista);
   const chips = [{ id: "todas", label: "Todas", n: inventario.length }, ...cats]
     .map(c => `<button class="chip chip-cat${c.id === actual ? " on" : ""}" data-inv-cat="${c.id}" aria-pressed="${c.id === actual}">${esc(c.label)}<span class="n">${c.n}</span></button>`)
     .join("");
@@ -111,9 +133,9 @@ function barraHTML(inventario, visibles = inventario) {
           <select id="inv-orden" aria-label="Ordenar por">${opciones}</select>
           <span class="invtools-caret">${ICONO.chevAbajo}</span>
         </label>
-        <button class="invtools-vista" id="inv-vista" aria-pressed="${lista}"
-          aria-label="${lista ? "Ver en grilla" : "Ver en lista"}" title="${lista ? "Ver en grilla" : "Ver en lista"}">
-          ${lista ? ICONO.grilla : ICONO.filas}<span>${lista ? "Grilla" : "Lista"}</span>
+        <button class="invtools-vista" id="inv-vista" data-vista-actual="${vistaValida(vista.invVista)}"
+          aria-label="Ver en ${NOMBRE_VISTA[proxima].toLowerCase()}" title="Ver en ${NOMBRE_VISTA[proxima].toLowerCase()}">
+          ${ICONO[ICONO_VISTA[proxima]]}<span>${NOMBRE_VISTA[proxima]}</span>
         </button>
       </div>
       <div class="inv-resumen" id="inv-resumen">${esc(resumenTexto(visibles))}</div>
@@ -136,7 +158,7 @@ export function pintarInventario(main) {
   const d = db();
   const todas = secciones();
   const usos = usosPorProducto(pedidos());
-  const modo = vista.invVista === "lista" ? "lista" : "grilla";
+  const modo = vistaValida(vista.invVista);
   /* filtro (categoría) → orden → buscador → cajones por sección */
   const filtrados = ordenarInventario(
     filtrarInventario(d.inventory, vista.invCategoria),
@@ -189,10 +211,113 @@ export function pintarInventario(main) {
 
   cablearBarra(main);
   cablearGrilla(main);
+  cablearMazos(main);
   cablearCajones(main);
   cablearAyudas(main);
   main.querySelectorAll("[data-acc='secciones']").forEach(b => b.onclick = () => abrirHojaSecciones());
   main.querySelectorAll("[data-acc='nuevo']").forEach(b => b.onclick = () => abrirEditorInventario(null));
+}
+
+/** El mazo de una sección: la prenda del frente completa y las siguientes
+    asomando detrás. Se reutiliza la tarjeta de producto del inventario, con
+    sus mismas superficies y su misma tipografía: acá sólo cambia cómo se
+    apilan y que se pasan con el dedo. El pintado real de cada capa lo hace
+    `pintarMazo` cuando se cablea; esto deja el hueco y los datos. */
+function mazoHTML(grupo) {
+  const n = grupo.productos.length;
+  return `<div class="mazo" data-mazo="${esc(grupo.id || "sin")}" data-total="${n}">
+    <div class="mazo-pista"></div>
+    <div class="mazo-pie"><span class="mazo-indice monto">1 / ${n}</span></div>
+  </div>`;
+}
+
+/** Una carta del mazo: la misma tarjeta de producto, con foto, nombre y precio. */
+function cartaHTML(i) {
+  return `<article class="inv-card carta" data-id="${i.id}">
+    ${thumbHTML(i)}
+    <div class="inv-cuerpo"><h4>${esc(i.name)}</h4><p class="monto">${fmt(i.price)}</p></div>
+  </article>`;
+}
+
+/** Cablea cada mazo de la pantalla: pinta sus capas y escucha el arrastre. */
+function cablearMazos(main) {
+  qsa(".mazo", main).forEach(nodo => {
+    const grupoId = nodo.dataset.mazo === "sin" ? null : nodo.dataset.mazo;
+    const prendas = prendasDelMazo(grupoId);
+    if (!prendas.length) return;
+    let estado = mazoInicial(prendas.length);
+    const pista = nodo.querySelector(".mazo-pista");
+    const indice = nodo.querySelector(".mazo-indice");
+
+    const pintar = (animar = true) => {
+      pista.classList.toggle("sin-animar", !animar);
+      pista.innerHTML = capas(estado)
+        .map(c => `<div class="mazo-capa" data-capa="${c.capa}" style="--x:${c.x}px; --giro:${c.giro}deg; --capa:${c.capa}">${cartaHTML(prendas[c.indice])}</div>`)
+        .join("");
+      if (indice) indice.textContent = etiquetaIndice(estado);
+    };
+    /* Mientras el dedo arrastra NO se repinta el mazo: sólo se corre la carta
+       del frente moviendo su variable. Reconstruir el HTML en cada movimiento
+       destruía el nodo que había originado el gesto y el navegador respondía
+       con un `pointercancel`, así que el arrastre se cortaba al primer píxel
+       y la carta nunca pasaba. Además es mucho más barato. */
+    const seguirDedo = dx => {
+      const frente = pista.querySelector('[data-capa="0"]');
+      if (frente) frente.style.setProperty("--x", `${dx}px`);
+    };
+    pintar(false);
+
+    /* Un solo juego de escuchas con Pointer Events: el mismo gesto sirve para
+       dedo, lápiz y mouse, así que arrastrar funciona también en escritorio
+       sin escribir dos caminos. */
+    let x0 = 0, idPuntero = null;
+    nodo.addEventListener("pointerdown", e => {
+      if (prendas.length <= 1) return;
+      idPuntero = e.pointerId;
+      x0 = e.clientX;
+      estado = iniciarArrastre(estado);
+      pista.classList.add("sin-animar");
+      nodo.setPointerCapture(idPuntero);
+    });
+    nodo.addEventListener("pointermove", e => {
+      if (e.pointerId !== idPuntero || !estado.arrastrando) return;
+      estado = mover(estado, e.clientX - x0);
+      seguirDedo(estado.arrastre);
+    });
+    const terminar = e => {
+      if (e.pointerId !== idPuntero) return;
+      const hubo = fueArrastre(estado.arrastre);
+      estado = soltar(estado, pista.getBoundingClientRect().width || 242);
+      idPuntero = null;
+      pintar(true);
+      /* Un arrastre no es un toque: si se arrastró, no se abre la foto. */
+      if (hubo) nodo.dataset.tragarClic = "1";
+    };
+    nodo.addEventListener("pointerup", terminar);
+    nodo.addEventListener("pointercancel", terminar);
+    /* Cinturón además del CSS: si algún navegador igual intenta arrastrar la
+       foto, se le niega acá y el gesto sigue siendo del mazo. */
+    nodo.addEventListener("dragstart", e => e.preventDefault());
+
+    nodo.addEventListener("click", e => {
+      if (nodo.dataset.tragarClic) { delete nodo.dataset.tragarClic; return; }
+      const carta = e.target.closest(".carta");
+      if (!carta) return;
+      abrirLightbox((prendas.find(p => p.id === carta.dataset.id) || {}).photo);
+    });
+  });
+}
+
+/** Las prendas de una sección, en el orden que ya resolvió la pantalla. */
+function prendasDelMazo(grupoId) {
+  const d = db();
+  const usos = usosPorProducto(pedidos());
+  const filtrados = ordenarInventario(
+    filtrarInventario(d.inventory, vista.invCategoria), vista.invOrden, { usos },
+  );
+  const grupo = agruparPorSeccion(filtrados, secciones(), { buscar: vista.busqueda })
+    .find(g => (g.id || "sin") === (grupoId || "sin"));
+  return grupo ? grupo.productos : [];
 }
 
 /** Chips, orden y vista alterna: filtran sin tocar los datos. */
@@ -208,7 +333,7 @@ function cablearBarra(main) {
   };
   const btn = main.querySelector("#inv-vista");
   if (btn) btn.onclick = () => {
-    vista.invVista = vista.invVista === "lista" ? "grilla" : "lista";
+    vista.invVista = siguienteVista(vista.invVista);
     emitirVista();
   };
   main.querySelectorAll("[data-acc='limpiar-filtros']").forEach(b => b.onclick = () => {
