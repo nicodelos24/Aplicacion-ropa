@@ -51,6 +51,11 @@
   scale:calc(1 - .035 * (1 - var(--avance, 0)));
 }
 
+/* La anterior, que se asoma debajo al arrastrar hacia la derecha (para
+   volver), aparece con un fundido: al principio del gesto todavía se ve la
+   siguiente en esa franja, y no hay un cambio de golpe. */
+.mazo-capa.previa{opacity:min(1, calc(var(--avance, 0) * 4))}
+
 /* Al pasar: la del frente sale de costado desvaneciéndose (200 ms)... */
 .mazo-capa.saliendo{
   opacity:0;

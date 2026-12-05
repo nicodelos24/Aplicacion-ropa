@@ -19,7 +19,8 @@ import { esFotoDemo } from "../datos/fotos-demo.js";
 import { ayudaHTML, cablearAyudas } from "../ui/componentes/ayuda.js";
 import { agruparPorSeccion } from "../nucleo/secciones.js";
 import {
-  INCLINACION_MAX, avanceDetras, capas, estadoInicial as mazoInicial, etiquetaIndice, inclinacion,
+  DESPLAZAMIENTO, GIRO, INCLINACION_MAX, avanceDetras, capas, estadoInicial as mazoInicial, etiquetaIndice,
+  inclinacion,
 } from "../ui/cartas.js";
 import { animarResorte, cablearArrastre, movimientoReducido } from "../ui/arrastre.js";
 import { normalizar } from "../nucleo/buscador.js";
@@ -258,9 +259,10 @@ function cablearMazos(main) {
     const pista = nodo.querySelector(".mazo-pista");
     const indice = nodo.querySelector(".mazo-indice");
     const ancho = () => pista.getBoundingClientRect().width || 242;
-    let cortarResorte = () => {}, salida = null;
+    let cortarResorte = () => {}, salida = null, previa = null;
 
     const pintar = (asentar = false) => {
+      previa = null;
       pista.classList.add("sin-animar");
       pista.style.setProperty("--avance", "0");
       pista.innerHTML = capas(estado)
@@ -269,6 +271,25 @@ function cablearMazos(main) {
       if (asentar) pista.querySelector('[data-capa="0"]')?.classList.add("asienta");
       if (indice) indice.textContent = etiquetaIndice(estado);
     };
+    /* La carta anterior no se dibuja detrás (el mazo muestra las que siguen).
+       Arrastrando hacia la derecha, para volver, se pone debajo de la del
+       frente en pose de carta de atrás y se va acercando con el dedo, igual
+       que la siguiente cuando se arrastra a la izquierda: que se vea qué carta
+       viene y de dónde, no que aparezca de la nada. */
+    const ponerPrevia = i => {
+      if (previa || i < 0) return previa;
+      const frente = pista.querySelector('[data-capa="0"]');
+      if (!frente) return null;
+      previa = document.createElement("div");
+      previa.className = "mazo-capa previa";
+      previa.dataset.capa = "1";
+      previa.style.cssText = `--x:${DESPLAZAMIENTO}px; --giro:${GIRO}deg; --capa:1; --avance:0`;
+      previa.innerHTML = cartaHTML(prendas[i]);
+      pista.insertBefore(previa, frente);
+      return previa;
+    };
+    const quitarPrevia = () => { previa?.remove(); previa = null; };
+
     /* Mientras el dedo arrastra NO se repinta el mazo: sólo cambian variables
        de la carta del frente y de la pista (ver ui/arrastre.js). */
     const seguirDedo = dx => {
@@ -277,6 +298,8 @@ function cablearMazos(main) {
       frente.style.setProperty("--x", `${dx}px`);
       frente.style.setProperty("--inclina", `${inclinacion(dx, ancho()).toFixed(2)}deg`);
       pista.style.setProperty("--avance", avanceDetras(dx, ancho()).toFixed(3));
+      if (dx > 0 && ponerPrevia(estado.indice - 1)) previa.style.setProperty("--avance", avanceDetras(-dx, ancho()).toFixed(3));
+      else if (previa) previa.style.setProperty("--avance", "0");
     };
     const terminarSalida = () => {
       clearTimeout(salida);
@@ -294,11 +317,14 @@ function cablearMazos(main) {
       interrumpir: () => { cortarResorte(); if (salida) terminarSalida(); },
       volver: (dx, v) => {
         pista.classList.add("sin-animar");
-        cortarResorte = animarResorte(dx, v, seguirDedo);
+        cortarResorte = animarResorte(dx, v, seguirDedo, quitarPrevia);
       },
       pasar: (paso, dx) => {
         const frente = pista.querySelector('[data-capa="0"]');
         if (movimientoReducido() || !frente) { pintar(); return; }
+        /* El índice cambia al soltar, junto con el movimiento: no espera a que
+           termine la salida (el estado ya tiene la carta nueva). */
+        if (indice) indice.textContent = etiquetaIndice(estado);
         /* Sale de costado (para el lado del dedo) desvaneciéndose, y la de
            atrás termina de acercarse con la transición de siempre. */
         const lado = Math.sign(dx) || -paso;
@@ -306,7 +332,14 @@ function cablearMazos(main) {
         frente.classList.add("saliendo");
         frente.style.setProperty("--x", `${lado * ancho() * 1.25}px`);
         frente.style.setProperty("--inclina", `${lado * INCLINACION_MAX}deg`);
-        if (paso > 0) pista.style.setProperty("--avance", "1");
+        if (paso > 0) { quitarPrevia(); pista.style.setProperty("--avance", "1"); }
+        else {
+          /* Volviendo: la anterior (que ya venía acercándose debajo) termina
+             de llegar a su lugar mientras la otra sale. El estado ya tiene el
+             índice nuevo, así que la previa es la carta de ese índice. */
+          ponerPrevia(estado.indice);
+          if (previa) { void previa.offsetWidth; previa.style.setProperty("--avance", "1"); }
+        }
         salida = setTimeout(terminarSalida, 200);
       },
     });
