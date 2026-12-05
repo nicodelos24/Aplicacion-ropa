@@ -38,7 +38,11 @@
 .invtools-vista svg{width:17px; height:17px}
 .invtools-vista:hover{background:var(--card3); color:var(--txt)}
 .invtools-vista:active{transform:scale(.94)}
-.invtools-vista[aria-pressed="true"]{
+/* Resaltado cuando no estás en la vista por defecto. Antes colgaba de
+   `aria-pressed="true"`, que valía mientras el botón era un interruptor de dos
+   estados; ahora que cicla tres, el estado se lee en `data-vista-actual` y el
+   acento se enciende igual en Lista y en Cartas. */
+.invtools-vista:not([data-vista-actual="grilla"]){
   background:var(--acc-soft); border-color:color-mix(in srgb,var(--acc) 45%,var(--line)); color:var(--acc-text);
 }
 .inv-resumen{

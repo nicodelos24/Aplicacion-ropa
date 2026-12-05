@@ -27,6 +27,10 @@ import {
   estadoInicial, medirScroll, mostrar, mostrarPorPausa, ocultarPorInactividad,
   recorridoRueda, registrarActividad, INACTIVIDAD_MS, REAPARICION_MS,
 } from "./ui/nav-scroll.js";
+import {
+  alternarBusqueda, cerrarBusqueda, estadoInicial as cabeceraInicial,
+  medirScroll as cabMedirScroll, reiniciar as cabReiniciar,
+} from "./ui/cabecera-scroll.js";
 
 /* arranque: modo demo (?demo=1) o datos locales */
 const DEMO = /[?&]demo=1/.test(location.search);
@@ -140,6 +144,63 @@ function alScrollNav() {
   navEstado = medirScroll(navEstado, muestra, gesto);
   if (gesto) reiniciarInactividad(ahora);
   programarPintado();
+  alScrollCabecera(stamp);
+}
+
+/* ---- cabecera que se compacta (decisión pura en ui/cabecera-scroll.js) ----
+   Se engancha al mismo evento de scroll que la nav en vez de poner otro
+   escucha: un solo canal, un solo pintado por cuadro. La cabecera sólo se
+   compacta en las pantallas que tienen cifras y buscador. */
+const PANTALLAS_CABECERA = new Set(["inventario", "pedidos", "contactos"]);
+let cabEstado = cabeceraInicial();
+
+function pintarCabecera() {
+  const variante = cabEstado.variante;
+  if (variante === "full") document.documentElement.removeAttribute("data-cab");
+  else document.documentElement.setAttribute("data-cab", variante);
+  const buscador = qs("#search");
+  /* Al desplegar la píldora, el cursor va adentro: si tocaste la lupa es
+     porque querés escribir. Al plegarla, el foco se suelta para que el
+     teclado del teléfono no quede abierto sobre una cabecera de 76 px. */
+  if (buscador) {
+    if (variante === "b") buscador.focus({ preventScroll: true });
+    else if (document.activeElement === buscador) buscador.blur();
+  }
+}
+
+function cabeceraAplica() {
+  return PANTALLAS_CABECERA.has(vista.seccion);
+}
+
+function alScrollCabecera(y) {
+  if (!cabeceraAplica()) return;
+  const antes = cabEstado.variante;
+  cabEstado = cabMedirScroll(cabEstado, y);
+  if (cabEstado.variante !== antes) pintarCabecera();
+}
+
+/* La lupa: con la cabecera compacta, el buscador entero es el botón que
+   despliega la píldora. Con la cabecera completa no hace nada especial, que es
+   lo que devuelve el módulo. */
+document.addEventListener("pointerdown", e => {
+  if (!cabeceraAplica() || cabEstado.variante !== "a") return;
+  if (!e.target.closest || !e.target.closest("#searchrow")) return;
+  e.preventDefault();
+  cabEstado = alternarBusqueda(cabEstado);
+  pintarCabecera();
+});
+
+/* Escape cierra la píldora y vuelve a A, sin saltar el contenido. */
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape" || cabEstado.variante !== "b") return;
+  cabEstado = cerrarBusqueda(cabEstado);
+  pintarCabecera();
+});
+
+/** Cambio de pantalla: la cabecera arranca entera otra vez. */
+export function reiniciarCabecera() {
+  cabEstado = cabReiniciar();
+  pintarCabecera();
 }
 
 /* Rueda: descuenta el recorrido real para no marcar como gesto un borde. */
@@ -223,6 +284,9 @@ function render() {
   ocultarToast();
   /* cada sección vuelve a arrancar con la nav visible */
   if (typeof navMostrar === "function") navMostrar();
+  /* y con la cabecera entera: cambiar de pantalla con la cabecera compacta
+     dejaría las cifras de la anterior achicadas sobre contenido nuevo */
+  if (cambioSeccion) reiniciarCabecera();
   qs("#subtitle").textContent = SUBTITULOS[v] || "";
   qsa("#nav button").forEach(b => b.classList.toggle("on", b.dataset.v === v));
 

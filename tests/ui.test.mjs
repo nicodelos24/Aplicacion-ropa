@@ -2049,8 +2049,14 @@ test("vista alterna: la lista compacta muestra foto mini, sección y precio, y n
   irA("inventario");
   assert.equal(qsa("#main .inv-fila").length, 0, "arranca en grilla");
   const boton = qs("#inv-vista");
-  assert.equal(boton.getAttribute("aria-pressed"), "false");
+  /* El botón dejó de ser un interruptor de dos estados: ahora cicla
+     Lista → Grilla → Cartas, así que el estado se lee en data-vista-actual
+     (aria-pressed es para interruptores, no para un ciclo de tres). */
+  assert.equal(boton.getAttribute("data-vista-actual"), "grilla");
+  assert.match(boton.textContent, /Cartas/, "nombra la vista que abre el próximo toque");
   click(boton);
+  assert.equal(qs("#inv-vista").getAttribute("data-vista-actual"), "cartas");
+  click("#inv-vista");
   assert.equal(qsa("#main .inv-fila").length, 6, "una fila por prenda");
   assert.equal(qsa("#main .inv-card").length, 0, "la grilla se reemplaza, no se duplica");
   const fila = qsa("#main .inv-fila")[0];
@@ -2058,7 +2064,7 @@ test("vista alterna: la lista compacta muestra foto mini, sección y precio, y n
   assert.ok(fila.querySelector(".fila-txt b").textContent);
   assert.match(fila.querySelector(".fila-txt small").textContent, /Dama · verano/, "la fila dice de qué sección es");
   assert.match(fila.querySelector(".fila-precio").textContent, /\$/);
-  assert.equal(qs("#inv-vista").getAttribute("aria-pressed"), "true");
+  assert.equal(qs("#inv-vista").getAttribute("data-vista-actual"), "lista");
   assert.match(qs("#inv-vista").textContent, /Grilla/, "el botón ofrece volver a la grilla");
   click("#inv-vista");
   assert.equal(qsa("#main .inv-card").length, 6, "volver a grilla");
@@ -2069,7 +2075,8 @@ test("vista alterna: la lista compacta muestra foto mini, sección y precio, y n
 test("vista alterna: la lista respeta el filtro y la búsqueda", async () => {
   await reiniciar();
   irA("inventario");
-  click("#inv-vista");
+  click("#inv-vista");   // grilla → cartas
+  click("#inv-vista");   // cartas → lista
   click('#main .chip-cat[data-inv-cat="media"]');
   const filas = qsa("#main .inv-fila");
   assert.equal(filas.length, 1, "el filtro también aplica en lista");
