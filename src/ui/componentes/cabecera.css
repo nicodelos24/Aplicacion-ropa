@@ -15,30 +15,34 @@
    que corra por su cuenta ni umbrales: si el dedo se detiene, todo se detiene.
 
    En los últimos 60 px de esa subida (--cab-avance, de 0 a 1), el buscador se
-   angosta para dejarle lugar al botón de tema, y lo que hubiera debajo del
-   buscador (los chips de Pedidos) se va recortando.
+   angosta para dejarle lugar al botón de tema y las cifras se desvanecen.
 
-   Pantallas sin buscador (Agenda, Inicio, Historial, Ajustes): --cab-sube es 0
-   y la cabecera queda entera, como siempre. */
+   Qué queda al bajar, por pantalla (ajuste de Nico, t_73cea6af):
+   - Inventario y Contactos: buscador + tema.
+   - Pedidos: buscador + chips de estado + tema. Los chips son el filtro que
+     usa todo el tiempo: ya no se recortan ni se desvanecen, y siguen
+     scrolleando en horizontal.
+   - Agenda: switch Calendario | Semanas + tema. El switch vive en #main (ahí
+     lo ubica también la grilla de escritorio), así que la cabecera sube hasta
+     dejar una franja vacía con el botón y el switch se pega en esa franja
+     (ver más abajo).
+   - Inicio, Historial, Ajustes: --cab-sube es 0 y la cabecera queda entera. */
 
 .topbar{
   top:calc(var(--cab-sube, 0) * -1px);
-  /* Los chips de Pedidos se recortan por abajo a medida que el buscador se
-     pega. clip-path también corta los toques: no se puede tocar lo que no se ve. */
-  clip-path:inset(0 0 calc(var(--cab-recorte, 0) * var(--cab-avance, 0) * 1px) 0);
-  /* El filete de abajo se dibuja aparte para que acompañe al recorte. */
+  /* Recorta lo que asomaría por debajo del filete (sombras), como siempre. */
+  clip-path:inset(0);
+  /* El filete se dibuja con ::after, en el mismo lugar que hasta ahora. */
   border-bottom-color:transparent;
 }
 .topbar::after{
-  content:""; position:absolute; left:0; right:0; height:1px;
-  bottom:calc(var(--cab-recorte, 0) * var(--cab-avance, 0) * 1px);
+  content:""; position:absolute; left:0; right:0; height:1px; bottom:0;
   background:color-mix(in srgb, var(--line) 80%, transparent);
   pointer-events:none;
 }
 
 /* El buscador deja lugar al botón de tema (42 px + 10 de aire) al pegarse. */
 .topbar #searchrow{margin-right:calc(var(--cab-avance, 0) * 52px)}
-.topbar #chips{opacity:calc(1 - var(--cab-avance, 0))}
 /* Las cifras se desvanecen mientras terminan de irse: si no, con el buscador
    pegado asomaban 4 px de su borde inferior por encima de él (medido). */
 .topbar .stats{opacity:calc(1 - var(--cab-avance, 0))}
@@ -66,6 +70,28 @@
    botón: el rótulo se lee entero mientras pasa y el botón reaparece cuando se
    desvanecen. En el resto de las pantallas y anchos no cambia nada. */
 .topbar.tema-detras .stats{position:relative; z-index:4}
+
+/* ---- Agenda: el switch Calendario | Semanas queda pegado ----
+   Es sticky en #main, centrado con el botón de tema (--fila-top, lo mide
+   main.js). Mientras la cabecera sube, el switch sube pegado a ella al ritmo
+   del dedo; cuando la cabecera se detiene, el switch termina de subir y entra
+   en la franja vacía que dejó, al lado del botón. Va por encima de la cabecera
+   (z-index 21 contra 20) para poder estar en esa franja; los paneles y hojas
+   están en 40 o más, así que lo siguen tapando. En el tramo final se angosta lo
+   justo para no pisar el botón (--fila-hueco: 52 px en el teléfono, 0 en
+   escritorio). Ni el alto del switch ni el de sus botones cambian. */
+#main > .agenda-switch{
+  position:sticky; z-index:21;
+  top:calc(var(--fila-top, 0) * 1px);
+  margin-right:calc(var(--fila-hueco, 0) * var(--cab-avance, 0) * 1px);
+}
+/* La entrada de sección (.vista, motion.css) usa fill «both»: al terminar deja
+   aplicado un transform identidad y #main queda como contexto de apilamiento,
+   todo él por debajo de la cabecera; el switch pegado quedaba tapado (medido:
+   no se podía tocar). En Agenda la entrada no se queda aplicada al terminar:
+   se ve igual (el final es el estado natural) y el switch puede ir encima. En
+   Agenda no hay nada más con z-index por encima de 4 que pueda cambiar de capa. */
+#main.vista:has(> .agenda-switch){animation-fill-mode:backwards}
 
 /* Con reduce-motion no hay intermedios: --cab-avance pasa de 0 a 1 de una vez
    (lo resuelve main.js). Lo demás es el scroll mismo, que maneja el dedo. */

@@ -27,7 +27,7 @@ import {
   estadoInicial, medirScroll, mostrar, mostrarPorPausa, ocultarPorInactividad,
   recorridoRueda, registrarActividad, INACTIVIDAD_MS, REAPARICION_MS,
 } from "./ui/nav-scroll.js";
-import { avance, sobranteAbajo, subida, temaDetras } from "./ui/cabecera-pegada.js";
+import { avance, huecoTema, subida, subidaConFila, temaDetras, topFila } from "./ui/cabecera-pegada.js";
 
 /* arranque: modo demo (?demo=1) o datos locales */
 const DEMO = /[?&]demo=1/.test(location.search);
@@ -147,28 +147,39 @@ function alScrollNav() {
 /* ---- cabecera que se pega al bajar (cuentas puras en ui/cabecera-pegada.js) ----
    La cabecera nunca cambia de alto: es sticky con `top` negativo (--cab-sube),
    así el título, el subtítulo y las cifras salen por arriba al ritmo del dedo
-   y queda el buscador pegado. Acá sólo se mide y, en cada scroll, se actualiza
-   --cab-avance (0..1) para el tramo final: el buscador se angosta al lado del
-   botón de tema y los chips de Pedidos se van. Nada se anima por su cuenta. */
-const cabecera = { sube: 0, recorte: 0, avance: -1, cuadro: 0 };
+   y queda el buscador pegado (en Pedidos, también los chips de estado). En
+   Agenda, que no tiene buscador, la cabecera sube hasta dejar una franja y ahí
+   se pega el switch Calendario | Semanas (t_73cea6af). Acá sólo se mide y, en
+   cada scroll, se actualiza --cab-avance (0..1) para el tramo final: el
+   buscador o el switch se angosta al lado del botón de tema y las cifras se
+   desvanecen. Nada se anima por su cuenta. --cab-avance va en #app porque el
+   switch vive en #main, fuera de la cabecera. */
+const cabecera = { sube: 0, avance: -1, cuadro: 0 };
 const reducirMovimiento = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
 
 function medirCabecera() {
-  const barra = qs(".topbar"), buscador = qs("#searchrow"), tema = qs("#themeBtn");
-  if (!barra || !buscador || !tema) return;
+  const app = qs("#app"), barra = qs(".topbar"), buscador = qs("#searchrow"), tema = qs("#themeBtn");
+  if (!app || !barra || !buscador || !tema) return;
   const hayBuscador = buscador.style.display !== "none" && buscador.offsetHeight > 0;
   const t = tema.getBoundingClientRect();
-  const relleno = parseFloat(getComputedStyle(barra).paddingBottom) || 0;
-  cabecera.sube = subida({
-    hayBuscador, topBuscador: buscador.offsetTop, altoBuscador: buscador.offsetHeight,
-    centroTema: t.top + t.height / 2,
-  });
-  cabecera.recorte = sobranteAbajo({
-    hayBuscador, altoCabecera: barra.offsetHeight,
-    finBuscador: buscador.offsetTop + buscador.offsetHeight, rellenoAbajo: relleno,
-  });
+  const centroTema = t.top + t.height / 2;
+  /* Agenda: sin buscador, lo que queda es el switch Calendario | Semanas. */
+  const fila = hayBuscador ? null : qs("#main > .agenda-switch");
+  if (fila) {
+    const cb = getComputedStyle(barra);
+    const debajo = (parseFloat(cb.paddingBottom) || 0) + (parseFloat(cb.borderBottomWidth) || 0);
+    cabecera.sube = subidaConFila({ altoCabecera: barra.offsetHeight, centroTema, altoFila: fila.offsetHeight, debajo });
+    /* El borde derecho sin angostar: si ya estaba angostado, se le suma. */
+    const r = fila.getBoundingClientRect();
+    const angostado = parseFloat(getComputedStyle(fila).marginRight) || 0;
+    app.style.setProperty("--fila-top", topFila(centroTema, fila.offsetHeight));
+    app.style.setProperty("--fila-hueco", huecoTema({ right: r.right + angostado }, t));
+  } else {
+    cabecera.sube = subida({
+      hayBuscador, topBuscador: buscador.offsetTop, altoBuscador: buscador.offsetHeight, centroTema,
+    });
+  }
   barra.style.setProperty("--cab-sube", cabecera.sube);
-  barra.style.setProperty("--cab-recorte", cabecera.recorte);
   /* Si algún texto de las cifras pasaría por debajo del botón de tema al
      subir (Pedidos por debajo de ~350 px), las cifras van por encima. */
   const textos = [...barra.querySelectorAll("#stats .stat b, #stats .stat small")].map(e => {
@@ -191,7 +202,7 @@ function pintarCabecera() {
   const a = avance(wScrollY(), cabecera.sube, reducirMovimiento.matches);
   if (a === cabecera.avance) return;
   cabecera.avance = a;
-  qs(".topbar").style.setProperty("--cab-avance", a.toFixed(3));
+  qs("#app").style.setProperty("--cab-avance", a.toFixed(3));
 }
 
 function alScrollCabecera() {

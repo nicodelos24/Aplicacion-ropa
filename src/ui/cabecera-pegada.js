@@ -13,10 +13,14 @@
 // parte sale por arriba exactamente al ritmo del dedo, sin animación propia,
 // y el buscador queda pegado arriba. No hay umbrales ni estados: cada píxel de
 // scroll mueve un píxel de cabecera.
+//
+// Ajuste de Nico (t_73cea6af): en Pedidos los chips de estado también quedan
+// (es el filtro que usa todo el tiempo), y en Agenda, que no tiene buscador,
+// queda el switch Calendario | Semanas junto al botón de tema.
 
-/** Últimos píxeles de la subida en los que el buscador se angosta para dejarle
- *  lugar al botón de tema (y se van los chips, si hay). Antes de eso, el
- *  buscador todavía está lejos del botón y no hace falta moverlo. */
+/** Últimos píxeles de la subida en los que el buscador (o el switch de Agenda)
+ *  se angosta para dejarle lugar al botón de tema. Antes de eso todavía está
+ *  lejos del botón y no hace falta moverlo. */
 export const TRAMO_FINAL = 60;
 
 /** Lo que se angosta el buscador al quedar pegado: el botón (42) y aire (10). */
@@ -37,12 +41,31 @@ export function subida({ hayBuscador, topBuscador, altoBuscador, centroTema }) {
 }
 
 /**
- * Lo que hay debajo del buscador (los chips de Pedidos) y también se va al
- * pegarse: se recorta la cabecera por abajo en esa medida.
+ * Agenda: no hay buscador; lo que queda es el switch Calendario | Semanas, que
+ * vive en #main, debajo de la cabecera. La cabecera sube hasta dejar sólo una
+ * franja del alto del switch centrada con el botón de tema (más `debajo`: el
+ * relleno y el filete), y el switch se pega en esa franja (ver `topFila`).
+ * El botón de tema es sticky DENTRO de la cabecera, así que la franja tiene
+ * que alcanzar para él: con el switch de 47 px sobra (74 contra 71).
  */
-export function sobranteAbajo({ hayBuscador, altoCabecera, finBuscador, rellenoAbajo }) {
-  if (!hayBuscador) return 0;
-  return Math.max(0, Math.round(altoCabecera - finBuscador - rellenoAbajo));
+export function subidaConFila({ altoCabecera, centroTema, altoFila, debajo }) {
+  /* hacia abajo: medio píxel de más en la franja, nunca de menos */
+  return Math.max(0, Math.floor(altoCabecera - (centroTema + altoFila / 2 + debajo)));
+}
+
+/** Dónde se pega el switch de Agenda: con el centro a la altura del botón. */
+export function topFila(centroTema, altoFila) {
+  return Math.round(centroTema - altoFila / 2);
+}
+
+/**
+ * Cuánto se angosta el switch al pegarse para no pisar el botón de tema: el
+ * botón y 10 px de aire, como el buscador, y sólo si de verdad lo pisaría (en
+ * escritorio #main está centrado y el botón queda lejos: nada).
+ * `fila` y `tema` son rectángulos; `fila.right` es el borde sin angostar.
+ */
+export function huecoTema(fila, tema, aire = 10) {
+  return Math.max(0, Math.round(fila.right - tema.left + aire));
 }
 
 /**
@@ -61,7 +84,7 @@ export function temaDetras(textos, tema, aire = 4) {
 
 /**
  * Cuánto del final de la subida ya se recorrió, de 0 a 1: guía el angostado del
- * buscador y la salida de los chips. Con `reducir` (prefers-reduced-motion)
+ * buscador (o del switch de Agenda) y el desvanecido de las cifras. Con `reducir` (prefers-reduced-motion)
  * no hay intermedios: pasa de 0 a 1 de una vez al quedar pegado.
  */
 export function avance(y, sube, reducir = false) {

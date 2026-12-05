@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
-  LUGAR_TEMA, TRAMO_FINAL, avance, sobranteAbajo, subida, temaDetras,
+  LUGAR_TEMA, TRAMO_FINAL, avance, huecoTema, subida, subidaConFila, temaDetras, topFila,
 } from "../src/ui/cabecera-pegada.js";
 
 import {
@@ -31,17 +31,41 @@ test("sube justo lo necesario para dejar el buscador alineado con el botón de t
 
 test("sin buscador la cabecera no sube: se queda entera", () => {
   assert.equal(subida({ ...INVENTARIO, hayBuscador: false }), 0);
-  assert.equal(sobranteAbajo({ hayBuscador: false, altoCabecera: 158, finBuscador: 0, rellenoAbajo: 10 }), 0);
 });
 
-test("lo que hay debajo del buscador (chips de Pedidos) se recorta; sin chips, nada", () => {
-  // Pedidos a 390: cabecera 276, buscador termina en 207, relleno de abajo 10
-  assert.equal(sobranteAbajo({ hayBuscador: true, altoCabecera: 276, finBuscador: 207, rellenoAbajo: 10 }), 59);
-  // Inventario: el buscador es lo último
-  assert.equal(sobranteAbajo({ hayBuscador: true, altoCabecera: 218, finBuscador: 208, rellenoAbajo: 10 }), 0);
+/* Agenda (t_73cea6af): sin buscador, lo que queda es el switch Calendario |
+   Semanas, que vive en #main. La cabecera sube hasta dejar sólo una franja del
+   alto del switch, centrada con el botón de tema, y el switch se pega ahí. */
+// Medidas reales a 390 y 320: cabecera de 158, switch de 47, relleno 10 + filete 1.
+const AGENDA = { altoCabecera: 158, centroTema: 40, altoFila: 47, debajo: 11 };
+
+test("Agenda: la cabecera sube hasta dejar una franja del alto del switch, alineada con el tema", () => {
+  const sube = subidaConFila(AGENDA);
+  assert.equal(sube, 83);
+  const franja = AGENDA.altoCabecera - sube;
+  // la franja que queda contiene al switch pegado y al botón de tema (19..61)
+  const top = topFila(AGENDA.centroTema, AGENDA.altoFila);
+  assert.equal(top, 17);
+  assert.ok(top + AGENDA.altoFila + AGENDA.debajo <= franja, "el switch entra en la franja");
+  assert.ok(franja - 10 >= 19 + 42, "el botón de tema (sticky dentro de la cabecera) entra en la franja");
+  // pegado, el centro del switch queda a la altura del centro del botón
+  assert.equal(Math.abs(top + AGENDA.altoFila / 2 - AGENDA.centroTema) <= 0.5, true);
 });
 
-test("el buscador se angosta y los chips se van sólo en el tramo final, y de a poco", () => {
+test("Agenda: si la cabecera ya es más baja que la franja, no sube", () => {
+  assert.equal(subidaConFila({ ...AGENDA, altoCabecera: 60 }), 0);
+});
+
+test("el switch deja lugar al botón de tema sólo si lo pisaría", () => {
+  // 320: switch hasta 304, botón desde 262 → 52 (botón + 10 de aire, como el buscador)
+  assert.equal(huecoTema({ right: 304 }, { left: 262 }), 52);
+  assert.equal(huecoTema({ right: 374 }, { left: 332 }), 52);
+  // escritorio: #main centrado en 560 px, el botón queda lejos a la derecha → nada
+  assert.equal(huecoTema({ right: 920 }, { left: 1222 }), 0);
+  assert.equal(huecoTema({ right: 304 }, { left: 262 }), LUGAR_TEMA, "mismo lugar que deja el buscador");
+});
+
+test("el buscador (o el switch) se angosta sólo en el tramo final, y de a poco", () => {
   const sube = subida(INVENTARIO);
   assert.equal(avance(0, sube), 0, "arriba, nada");
   assert.equal(avance(sube - TRAMO_FINAL, sube), 0, "hasta el tramo final, nada");
