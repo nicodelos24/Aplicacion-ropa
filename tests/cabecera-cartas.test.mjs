@@ -9,9 +9,9 @@ import {
 } from "../src/ui/cabecera-pegada.js";
 
 import {
-  VENTANA, UMBRAL_PASE, UMBRAL_TOQUE,
-  INCLINACION_MAX, VELOCIDAD_PASE, avanceAnterior, avanceDetras, capas, elastico, enReposo, esFinal,
-  estadoInicial as mazoInicial, etiquetaAccesible, etiquetaIndice, fueArrastre, inclinacion, ir,
+  CARTAS_DETRAS, DESPLAZAMIENTO, GIRO, UMBRAL_PASE, UMBRAL_TOQUE,
+  INCLINACION_MAX, VELOCIDAD_PASE, avanceDetras, capas, elastico, enReposo,
+  estadoInicial as mazoInicial, etiquetaIndice, fueArrastre, inclinacion, ir,
   iniciarArrastre, mover, normalizar, pasoResorte, puedeIr, soltar,
 } from "../src/ui/cartas.js";
 
@@ -231,54 +231,41 @@ test("un toque no se confunde con un arrastre", () => {
   assert.equal(fueArrastre(-40), true, "da igual para qué lado");
 });
 
-/* t_b9d71566: la carta del frente centrada, la siguiente asomando a la
-   derecha y la ANTERIOR asomando a la izquierda («que se vea lo que ya
-   pasó»). Se dibuja una ventana de ±2 alrededor del frente: las de ±1 asoman
-   y las de ±2 esperan invisibles detrás, para entrar con el gesto. */
-test("se dibuja una ventana alrededor del frente: anterior, frente y siguiente", () => {
-  const c = capas(ir(mazoInicial(6), 2));
-  assert.deepEqual(c.map(x => [x.indice, x.pos]), [[0, -2], [1, -1], [2, 0], [3, 1], [4, 2]]);
-  assert.equal(c.filter(x => x.frente).length, 1);
-  assert.equal(c.find(x => x.frente).indice, 2);
-  assert.equal(VENTANA, 2);
+test("se dibujan la del frente y las de atrás, en orden de pintado", () => {
+  const c = capas(mazoInicial(6));
+  assert.equal(c.length, CARTAS_DETRAS + 1);
+  assert.equal(c.at(-1).frente, true, "la del frente va última: recibe el gesto");
+  assert.equal(c.at(-1).indice, 0);
+  // De atrás hacia adelante: la capa más lejana primero.
+  assert.deepEqual(c.map(x => x.capa), [3, 2, 1, 0]);
 });
 
-test("en la primera no hay nada a la izquierda; en la última, nada a la derecha", () => {
-  assert.deepEqual(capas(mazoInicial(6)).map(x => x.pos), [0, 1, 2], "la primera: sin anterior");
-  assert.deepEqual(capas(ir(mazoInicial(6), 5)).map(x => x.pos), [-2, -1, 0], "la última: sin siguiente (el mazo se aplana)");
-  assert.deepEqual(capas(ir(mazoInicial(6), 1)).map(x => x.pos), [-1, 0, 1, 2]);
+test("las de atrás asoman con el desplazamiento y el giro pedidos", () => {
+  const [lejana, , cerca] = capas(mazoInicial(6));
+  assert.equal(cerca.x, DESPLAZAMIENTO, "la de atrás asoma 18 px, no los 11 del boceto");
+  assert.equal(cerca.giro, GIRO);
+  assert.equal(lejana.x, DESPLAZAMIENTO * 3);
+  assert.ok(DESPLAZAMIENTO >= 16 && DESPLAZAMIENTO <= 20, "dentro del rango que pidió Nico");
 });
 
-test("con pocas prendas no se inventan cartas", () => {
-  assert.deepEqual(capas(mazoInicial(2)).map(x => x.pos), [0, 1]);
-  assert.deepEqual(capas(mazoInicial(1)).map(x => x.pos), [0]);
+test("con pocas prendas no se inventan cartas detrás", () => {
+  assert.equal(capas(mazoInicial(2)).length, 2);
+  assert.equal(capas(mazoInicial(1)).length, 1);
   assert.deepEqual(capas(mazoInicial(0)), []);
 });
 
-test("el final se reconoce sólo en la última, y con una sola prenda no hay final que mostrar", () => {
-  assert.equal(esFinal(ir(mazoInicial(6), 5)), true);
-  assert.equal(esFinal(ir(mazoInicial(6), 4)), false);
-  assert.equal(esFinal(mazoInicial(6)), false);
-  assert.equal(esFinal(mazoInicial(1)), false, "una sola: no hay a dónde volver");
-  assert.equal(esFinal(mazoInicial(0)), false);
+test("cerca del final quedan menos cartas detrás: se ve que se termina", () => {
+  assert.equal(capas(ir(mazoInicial(6), 4)).length, 2, "la quinta: sólo la sexta detrás");
+  assert.equal(capas(ir(mazoInicial(6), 5)).length, 1, "la última: sola");
 });
 
-test("la siguiente se acerca arrastrando a la izquierda; la anterior, a la derecha", () => {
-  assert.equal(avanceDetras(-0.14 * 242, 242).toFixed(2), "0.50");
-  assert.equal(avanceDetras(40, 242), 0);
-  assert.equal(avanceAnterior(0.14 * 242, 242).toFixed(2), "0.50");
-  assert.equal(avanceAnterior(-40, 242), 0);
-  assert.equal(avanceAnterior(500, 242), 1, "llega a su lugar en el umbral y ahí se queda");
+test("la del frente sigue al dedo mientras se arrastra", () => {
+  const e = mover(iniciarArrastre(mazoInicial(6)), -60);
+  assert.equal(capas(e).at(-1).x, -60);
 });
 
 test("el pie dice en qué carta estás", () => {
   assert.equal(etiquetaIndice(mazoInicial(6)), "1 / 6");
   assert.equal(etiquetaIndice(ir(mazoInicial(6), 1)), "2 / 6");
   assert.equal(etiquetaIndice(mazoInicial(0)), "");
-});
-
-test("el contador tiene nombre accesible «3 de 6»", () => {
-  assert.equal(etiquetaAccesible(ir(mazoInicial(6), 2)), "3 de 6");
-  assert.equal(etiquetaAccesible(mazoInicial(1)), "1 de 1");
-  assert.equal(etiquetaAccesible(mazoInicial(0)), "");
 });

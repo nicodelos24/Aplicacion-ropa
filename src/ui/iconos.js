@@ -45,8 +45,6 @@ export const ICONO = {
   nota: SVG(`<path d="M5 4.5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-13a1 1 0 0 1 1-1z"/><path d="M8.5 9h7M8.5 12.5h7M8.5 16h4"/>`),
   espejo: SVG(`<path d="M12 3.5 21.5 20h-19L12 3.5z"/>`),
   historial: SVG(`<path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5"/><path d="M12 8v4l3 2"/>`),
-  /* volver al principio de un recorrido (el mazo de Cartas, en la última) */
-  inicio: SVG(`<path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5"/>`),
   ajustes: SVG(`<circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M4.9 4.9l2.1 2.1m10 10l2.1 2.1M19.1 4.9L17 7m-10 10l-2.1 2.1"/>`),
   flask: SVG(`<path d="M10 3h4M10 3v5.5L4.5 18a2 2 0 0 0 1.8 3h11.4a2 2 0 0 0 1.8-3L14 8.5V3"/><path d="M7.5 14.5h9"/>`),
   mega: SVG(`<path d="M3 11v3a1 1 0 0 0 1 1h2l4 4V6L6 10H4a1 1 0 0 0-1 1z"/><path d="M14.5 8.5a5 5 0 0 1 0 7M17 6a8.5 8.5 0 0 1 0 12"/>`),
