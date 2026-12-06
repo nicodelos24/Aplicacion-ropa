@@ -1309,7 +1309,7 @@ test("PWA: el ícono existe, la app carga como módulo y el service worker cache
   assert.doesNotMatch(sw, /ropa-v2-integracion-v2final-r4/, "versión de caché actualizada para las fotos demo");
   assert.doesNotMatch(sw, /ropa-v2-nav-auto-ocultable-r5|ropa-v2-demo-fotos-r5/, "versión de caché combinada");
   assert.match(sw, /const CACHE = "ropa-v2-nav-1500ms-" \+ VERSION/, "el nombre de caché sale de VERSION");
-  assert.match(sw, /const VERSION = "r50"/, "el caché sube a r50 para refrescar la cabecera (chips de Pedidos y switch de Agenda fijos)");
+  assert.match(sw, /const VERSION = "r51"/, "el caché sube a r51 para refrescar la vista Cartas (anterior y siguiente asomando, final con volver al inicio)");
   assert.match(sw, /gen=" \+ VERSION/, "los assets se cachean con la generación en la URL");
   assert.doesNotMatch(sw, /-r26"|-r27"/, "la versión de caché no queda en las anteriores");
   assert.doesNotMatch(sw, /-r21"|-r22"|-r23"|-r24"/, "la versión de caché no queda en las anteriores");
@@ -2069,6 +2069,25 @@ test("vista alterna: la lista compacta muestra foto mini, sección y precio, y n
   click("#inv-vista");
   assert.equal(qsa("#main .inv-card").length, 6, "volver a grilla");
   assert.equal(store.db().inventory.length, 6);
+  assert.deepEqual(errores, []);
+});
+
+test("cartas: el frente, la siguiente asomando y el contador con nombre accesible; sin anterior en la primera", async () => {
+  await reiniciar();
+  irA("inventario");
+  click("#inv-vista");   // grilla → cartas
+  const mazo = qs("#main .mazo");
+  assert.ok(mazo, "hay mazo");
+  const total = Number(mazo.dataset.total);
+  const pos = [...mazo.querySelectorAll(".mazo-capa")].map(c => c.dataset.pos);
+  assert.ok(pos.includes("0"), "la del frente");
+  assert.ok(!pos.some(p => Number(p) < 0), "en la primera no asoma nada a la izquierda");
+  if (total > 1) assert.ok(pos.includes("1"), "la siguiente asoma a la derecha");
+  const indice = mazo.querySelector(".mazo-indice");
+  assert.equal(indice.textContent, `1 / ${total}`);
+  assert.equal(indice.getAttribute("aria-label"), `1 de ${total}`);
+  assert.equal(indice.getAttribute("role"), "status");
+  assert.equal(mazo.querySelector(".mazo-inicio").hidden, true, "volver al inicio sólo aparece en la última");
   assert.deepEqual(errores, []);
 });
 

@@ -1,8 +1,9 @@
-/* cartas.css — vista «Cartas» del inventario (Ropa v2, boceto 3785cf4).
-   Un mazo: la prenda del frente y las siguientes asomando detrás, que se pasan
-   arrastrando. La carta es la MISMA .inv-card del inventario: mismas
-   superficies, mismo borde, misma tipografía. Acá sólo se define cómo se
-   apilan y cómo se mueven. */
+/* cartas.css — vista «Cartas» del inventario (Ropa v2).
+   La prenda del frente centrada, la siguiente asomando a la derecha y la
+   ANTERIOR asomando a la izquierda (t_b9d71566: «que se vea lo que ya
+   pasó»), con principio y fin. La carta es la MISMA .inv-card del inventario:
+   mismas superficies, mismo borde, misma tipografía. Acá sólo se define dónde
+   va cada una y cómo se mueve. */
 
 .mazo{
   position:relative;
@@ -12,67 +13,103 @@
   touch-action:pan-y;
   user-select:none; -webkit-user-select:none;
   padding:6px 0 2px;
+  /* Las medidas salen del ancho del mazo (cqi), no de la pantalla. */
+  container-type:inline-size;
 }
+.mazo:focus{outline:none}
+.mazo:focus-visible{outline:2px solid var(--acc); outline-offset:4px; border-radius:18px}
 /* Con el ratón, arrastrar una foto largaba el arrastre nativo de imágenes del
    navegador, que se queda con el puntero y manda un `pointercancel`: el mazo
    se cortaba al primer píxel. Con el dedo no pasaba, así que sólo se veía en
    escritorio. */
 .mazo img{-webkit-user-drag:none; user-drag:none}
 
-/* La pista reserva el alto del mazo: las capas van en posición absoluta, así
-   que sin esto el contenedor colapsaría y el cajón de abajo subiría. */
-.mazo-pista{
-  position:relative;
-  max-width:242px;              /* el ancho de carta del boceto */
-  margin:0 auto;
-  aspect-ratio:242 / 330;       /* foto cuadrada + cuerpo con nombre y precio */
+.mazo > *{
+  /* Cuánto asoman la anterior y la siguiente: 22 px con el mazo de 358 px
+     (pantalla de 390) y 14 px con el de 288 (pantalla de 320); en medio,
+     proporcional. La carta ocupa el resto: ~88 % del ancho a 390. */
+  --asomo:clamp(14px, calc(11.43cqi - 18.9px), 22px);
+  /* En escritorio la carta no crece sin fin: con 320 px ya se lee todo. */
+  --ancho-carta:min(calc(100cqi - 2 * var(--asomo)), 320px);
 }
 
+/* La pista reserva el alto del mazo: las cartas van en posición absoluta, así
+   que sin esto el contenedor colapsaría y el cajón de abajo subiría. Alto =
+   foto cuadrada + 88 px del cuerpo con nombre y precio. */
+.mazo-pista{
+  position:relative;
+  width:var(--ancho-carta);
+  height:calc(var(--ancho-carta) + 88px);
+  margin:0 auto;
+}
+
+/* Cada carta: --tx, --rot y --esc los fija su lugar (data-pos). Los de los
+   costados se achican al 94 % desde el centro, así que para que asomen
+   exactamente --asomo se corren --asomo más ese 3 % de cada lado. */
 .mazo-capa{
   position:absolute; inset:0;
-  /* --inclina: lo que se ladea la carta del frente mientras se arrastra (0 en
-     reposo, así que quieta se ve igual que siempre). */
-  transform:translateX(var(--x)) rotate(calc(var(--giro) + var(--inclina, 0deg)));
-  /* Las de atrás se van achicando: da profundidad sin sombras extra. */
-  scale:calc(1 - var(--capa) * .035);
-  transform-origin:50% 100%;
-  z-index:calc(10 - var(--capa));
-  transition:transform var(--t-med) var(--ease-out), scale var(--t-med) var(--ease-out);
+  --lado:calc(var(--asomo) + 3%);
+  transform:translateX(var(--tx, 0px)) rotate(var(--rot, 0deg)) scale(var(--esc, 1));
+  transform-origin:50% 50%;
+  transition:transform var(--t-med) var(--ease-out), opacity var(--t-med) var(--ease-out);
 }
+/* El frente: sigue al dedo (--x) y se ladea (--inclina). Al llegar al centro
+   se asienta con un rebote chico (la curva se pasa apenas y vuelve). */
+.mazo-capa[data-pos="0"]{
+  --tx:var(--x, 0px); --rot:var(--inclina, 0deg);
+  z-index:3;
+  transition:transform 340ms cubic-bezier(.3, 1.3, .6, 1), opacity var(--t-med) var(--ease-out);
+}
+/* La siguiente (derecha) y la anterior (izquierda) asoman. Mientras arrastrás
+   hacia su lado vienen al centro (--av-sig / --av-ant, de 0 a 1, los pone el
+   gesto en la pista): en el umbral ya están donde van a quedar. */
+.mazo-capa[data-pos="1"]{
+  --tx:calc(var(--lado) * (1 - var(--av-sig, 0)));
+  --esc:calc(.94 + .06 * var(--av-sig, 0));
+  z-index:2;
+}
+.mazo-capa[data-pos="-1"]{
+  --tx:calc(var(--lado) * -1 * (1 - var(--av-ant, 0)));
+  --esc:calc(.94 + .06 * var(--av-ant, 0));
+  z-index:2;
+}
+/* Las de ±2 esperan invisibles detrás de las que asoman, y aparecen en su
+   lugar a medida que la de ±1 se va al centro: el costado nunca queda vacío
+   mientras haya cartas para ese lado. */
+.mazo-capa[data-pos="2"]{--tx:var(--lado); --esc:.94; opacity:var(--av-sig, 0); z-index:1}
+.mazo-capa[data-pos="-2"]{--tx:calc(var(--lado) * -1); --esc:.94; opacity:var(--av-ant, 0); z-index:1}
+/* La que se acaba de pasar sigue para el lado del dedo, por encima de la
+   nueva, y se desvanece; en su lugar al costado aparece ella misma asomando
+   (.entra), así se ve adónde fue. */
+.mazo-capa.sale{
+  z-index:4; opacity:0; pointer-events:none;
+  transition:transform 220ms cubic-bezier(.4, 0, 1, 1), opacity 220ms linear;
+}
+.mazo-capa.entra{animation:capaEntra 200ms 80ms var(--ease-out) backwards}
+@keyframes capaEntra{from{opacity:0}}
+
 /* Mientras el dedo arrastra no hay transición: la carta tiene que ir pegada
    al dedo, no persiguiéndolo. La clase la pone y la saca el cableado. */
 .mazo-pista.sin-animar .mazo-capa{transition:none}
 
-/* La de atrás se acerca mientras arrastrás (--avance de 0 a 1, lo pone el
-   gesto en la pista): se endereza, se corre a su lugar y crece. En el umbral
-   ya está donde va a quedar, así que al pasar no hay salto. */
-.mazo-capa[data-capa="1"]{
-  transform:translateX(calc(var(--x) * (1 - var(--avance, 0)))) rotate(calc(var(--giro) * (1 - var(--avance, 0))));
-  scale:calc(1 - .035 * (1 - var(--avance, 0)));
-}
+/* La del frente es la única que se toca: las de los costados son contexto, y
+   dejarlas tocables haría que el dedo abriera la foto equivocada. */
+.mazo-capa[data-pos="0"]{cursor:grab}
+.mazo-capa:not([data-pos="0"]){pointer-events:none}
+.mazo-pista:active .mazo-capa[data-pos="0"]{cursor:grabbing}
+/* Las de los costados se apagan un poco para que el frente mande, y en su
+   franja no asoman letras sueltas ni la marca DEMO: sólo el borde de la
+   carta y su foto. El texto aparece a medida que la carta viene al centro. */
+.mazo-capa:not([data-pos="0"]) .carta{filter:brightness(.95)}
+.mazo-capa .inv-cuerpo > *, .mazo-capa .demo-marca-foto{transition:opacity var(--t-med) var(--ease-out)}
+.mazo-capa[data-pos="1"] :is(.inv-cuerpo > *, .demo-marca-foto){opacity:var(--av-sig, 0)}
+.mazo-capa[data-pos="-1"] :is(.inv-cuerpo > *, .demo-marca-foto){opacity:var(--av-ant, 0)}
+.mazo-capa:is([data-pos="2"], [data-pos="-2"]) :is(.inv-cuerpo > *, .demo-marca-foto){opacity:0}
+.mazo-pista.sin-animar .mazo-capa :is(.inv-cuerpo > *, .demo-marca-foto){transition:none}
 
-/* La anterior, que se asoma debajo al arrastrar hacia la derecha (para
-   volver), aparece con un fundido: al principio del gesto todavía se ve la
-   siguiente en esa franja, y no hay un cambio de golpe. */
-.mazo-capa.previa{opacity:min(1, calc(var(--avance, 0) * 4))}
-
-/* Al pasar: la del frente sale de costado desvaneciéndose (200 ms)... */
-.mazo-capa.saliendo{
-  opacity:0;
-  transition:transform 200ms cubic-bezier(.4,0,1,1), opacity 200ms linear;
-}
-/* ...y la nueva se asienta con un rebote chico. */
-.mazo-capa.asienta{animation:cartaAsienta 320ms var(--ease-out)}
-@keyframes cartaAsienta{0%{scale:.965} 55%{scale:1.018} 100%{scale:1}}
-
-/* La del frente es la única que se toca: las de atrás son decorado, y dejarlas
-   clicables haría que el dedo abriera la foto equivocada. */
-.mazo-capa[data-capa="0"]{cursor:grab}
-.mazo-capa:not([data-capa="0"]){pointer-events:none}
-.mazo-pista:active .mazo-capa[data-capa="0"]{cursor:grabbing}
-
-/* Las de atrás se apagan un poco para que el frente mande. */
-.mazo-capa:not([data-capa="0"]) .carta{filter:brightness(.97)}
+/* Volver al inicio: la primera entra desde la izquierda. */
+.mazo-capa[data-pos="0"].vuelve .carta{animation:cartaVuelve 360ms var(--ease-out)}
+@keyframes cartaVuelve{from{transform:translateX(-18%); opacity:.35}}
 
 .mazo .carta{
   height:100%;
@@ -88,15 +125,33 @@
 .mazo .carta .inv-cuerpo h4{font-size:15px}
 .mazo .carta .inv-cuerpo p{font-size:14px; font-weight:700; color:var(--acc-text)}
 
-/* El pie: en qué carta estás. Sin texto instructivo: el mazo se entiende
-   mirando, y el índice sólo dice cuántas hay. */
+/* El pie: en qué carta estás y, en la última, volver al inicio. Sin texto
+   instructivo: el mazo se entiende mirando. Alto fijo, para que el control
+   aparezca sin mover lo de abajo. */
 .mazo-pie{
-  display:flex; justify-content:flex-end;
-  max-width:242px; margin:9px auto 0;
+  display:flex; align-items:center; justify-content:flex-end; gap:8px;
+  width:var(--ancho-carta); min-height:32px; margin:8px auto 0;
 }
 .mazo-indice{font-size:12px; font-weight:700; color:var(--mut)}
+/* Discreto: sin relleno, del color del texto secundario. Se ve de 32 px pero
+   el área táctil es de 44 (los márgenes negativos no empujan el pie). */
+.mazo-inicio{
+  margin:-6px auto -6px -10px;
+  min-height:44px; padding:0 10px;
+  display:inline-flex; align-items:center; gap:6px;
+  background:none; border:0; border-radius:12px;
+  font:inherit; font-size:12.5px; font-weight:700; color:var(--mut);
+  cursor:pointer;
+  animation:inicioAparece 240ms var(--ease-out);
+}
+.mazo-inicio[hidden]{display:none}
+.mazo-inicio svg{width:15px; height:15px}
+.mazo-inicio:hover{color:var(--txt)}
+.mazo-inicio:focus-visible{outline:2px solid var(--acc); outline-offset:-2px}
+@keyframes inicioAparece{from{opacity:0}}
 
 @media (prefers-reduced-motion: reduce){
-  .mazo-capa{transition:none}
-  .mazo-capa.asienta{animation:none}
+  .mazo-capa, .mazo-capa[data-pos="0"]{transition:none}
+  .mazo-capa.vuelve .carta, .mazo-capa.entra, .mazo-inicio{animation:none}
+  .mazo-capa .inv-cuerpo > *, .mazo-capa .demo-marca-foto{transition:none}
 }

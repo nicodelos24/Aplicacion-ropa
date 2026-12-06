@@ -19,8 +19,8 @@ import { esFotoDemo } from "../datos/fotos-demo.js";
 import { ayudaHTML, cablearAyudas } from "../ui/componentes/ayuda.js";
 import { agruparPorSeccion } from "../nucleo/secciones.js";
 import {
-  DESPLAZAMIENTO, GIRO, INCLINACION_MAX, avanceDetras, capas, estadoInicial as mazoInicial, etiquetaIndice,
-  inclinacion,
+  avanceAnterior, avanceDetras, capas, esFinal, estadoInicial as mazoInicial, etiquetaAccesible, etiquetaIndice,
+  inclinacion, ir,
 } from "../ui/cartas.js";
 import { animarResorte, cablearArrastre, movimientoReducido } from "../ui/arrastre.js";
 import { normalizar } from "../nucleo/buscador.js";
@@ -219,16 +219,19 @@ export function pintarInventario(main) {
   main.querySelectorAll("[data-acc='nuevo']").forEach(b => b.onclick = () => abrirEditorInventario(null));
 }
 
-/** El mazo de una sección: la prenda del frente completa y las siguientes
-    asomando detrás. Se reutiliza la tarjeta de producto del inventario, con
-    sus mismas superficies y su misma tipografía: acá sólo cambia cómo se
-    apilan y que se pasan con el dedo. El pintado real de cada capa lo hace
-    `pintarMazo` cuando se cablea; esto deja el hueco y los datos. */
+/** El mazo de una sección: la prenda del frente completa, la siguiente
+    asomando a la derecha y la anterior a la izquierda (t_b9d71566). Se
+    reutiliza la tarjeta de producto del inventario, con sus mismas superficies
+    y su misma tipografía. El pintado de cada carta lo hace `cablearMazos`;
+    esto deja el hueco, el contador y el control para volver al inicio. */
 function mazoHTML(grupo) {
   const n = grupo.productos.length;
-  return `<div class="mazo" data-mazo="${esc(grupo.id || "sin")}" data-total="${n}">
+  return `<div class="mazo" data-mazo="${esc(grupo.id || "sin")}" data-total="${n}" tabindex="-1">
     <div class="mazo-pista"></div>
-    <div class="mazo-pie"><span class="mazo-indice monto">1 / ${n}</span></div>
+    <div class="mazo-pie">
+      <button type="button" class="mazo-inicio" hidden>${ICONO.inicio}<span>Volver al inicio</span></button>
+      <span class="mazo-indice monto" role="status" aria-label="1 de ${n}">1 / ${n}</span>
+    </div>
   </div>`;
 }
 
@@ -240,16 +243,22 @@ function cartaHTML(i) {
   </article>`;
 }
 
-/** Cablea cada mazo de la pantalla: pinta sus capas y escucha el arrastre.
- *  El gesto (punteros, umbral, resorte) es el compartido de ui/arrastre.js;
- *  acá sólo se dice cómo se ve cada momento (pedido de Nico, t_73cea6af):
- *  - arrastrando: la carta sigue al dedo y se inclina un poco; la de atrás se
- *    va acercando y llega a su lugar justo en el umbral;
+/** Lo que dura la salida de la carta que se pasó (sigue para el lado del
+ *  dedo, por encima, desvaneciéndose). Mientras, en su lugar al costado
+ *  aparece ella misma asomando, debajo de la nueva. */
+const T_SALIDA = 220;
+
+/** Cablea cada mazo de la pantalla: pinta sus cartas y escucha el arrastre.
+ *  El gesto (punteros, umbral, resorte) es el compartido de ui/arrastre.js.
+ *  Cada carta de la ventana es un nodo fijo, identificado por su índice, que
+ *  sólo cambia de lugar (`data-pos`): así, al pasar, la carta que se fue se
+ *  desliza hasta asomar a la izquierda en vez de desaparecer, y la siguiente
+ *  llega al centro con un rebote chico (lo hacen las transiciones de
+ *  cartas.css). Con prefers-reduced-motion no hay transiciones: cambio directo.
+ *  - arrastrando: el frente sigue al dedo y se inclina; la que viene se acerca;
  *  - sin pasar: vuelve sola con resorte;
- *  - pasando: sale de costado desvaneciéndose y la siguiente se asienta con
- *    un rebote chico;
- *  - en la primera y la última: resistencia elástica (el mazo ya no da la
- *    vuelta). Con prefers-reduced-motion, todo directo. */
+ *  - en la primera y la última: resistencia elástica y rebote, sin vuelta;
+ *  - en la última: no asoma nada a la derecha y aparece «Volver al inicio». */
 function cablearMazos(main) {
   qsa(".mazo", main).forEach(nodo => {
     const grupoId = nodo.dataset.mazo === "sin" ? null : nodo.dataset.mazo;
@@ -258,94 +267,118 @@ function cablearMazos(main) {
     let estado = mazoInicial(prendas.length);
     const pista = nodo.querySelector(".mazo-pista");
     const indice = nodo.querySelector(".mazo-indice");
+    const alInicio = nodo.querySelector(".mazo-inicio");
     const ancho = () => pista.getBoundingClientRect().width || 242;
-    let cortarResorte = () => {}, salida = null, previa = null;
+    const nodos = new Map();   // índice de la prenda → su carta en la pista
+    let cortarResorte = () => {}, acomodo = null;
 
-    const pintar = (asentar = false) => {
-      previa = null;
-      pista.classList.add("sin-animar");
-      pista.style.setProperty("--avance", "0");
-      pista.innerHTML = capas(estado)
-        .map(c => `<div class="mazo-capa" data-capa="${c.capa}" style="--x:${c.x}px; --giro:${c.giro}deg; --capa:${c.capa}">${cartaHTML(prendas[c.indice])}</div>`)
-        .join("");
-      if (asentar) pista.querySelector('[data-capa="0"]')?.classList.add("asienta");
-      if (indice) indice.textContent = etiquetaIndice(estado);
+    const frente = () => nodos.get(estado.indice);
+    const fijarAvance = dx => {
+      pista.style.setProperty("--av-sig", avanceDetras(dx, ancho()).toFixed(3));
+      pista.style.setProperty("--av-ant", avanceAnterior(dx, ancho()).toFixed(3));
     };
-    /* La carta anterior no se dibuja detrás (el mazo muestra las que siguen).
-       Arrastrando hacia la derecha, para volver, se pone debajo de la del
-       frente en pose de carta de atrás y se va acercando con el dedo, igual
-       que la siguiente cuando se arrastra a la izquierda: que se vea qué carta
-       viene y de dónde, no que aparezca de la nada. */
-    const ponerPrevia = i => {
-      if (previa || i < 0) return previa;
-      const frente = pista.querySelector('[data-capa="0"]');
-      if (!frente) return null;
-      previa = document.createElement("div");
-      previa.className = "mazo-capa previa";
-      previa.dataset.capa = "1";
-      previa.style.cssText = `--x:${DESPLAZAMIENTO}px; --giro:${GIRO}deg; --capa:1; --avance:0`;
-      previa.innerHTML = cartaHTML(prendas[i]);
-      pista.insertBefore(previa, frente);
-      return previa;
+    const terminarAcomodo = () => {
+      clearTimeout(acomodo);
+      acomodo = null;
+      pista.querySelectorAll(".mazo-capa.sale").forEach(c => c.remove());
     };
-    const quitarPrevia = () => { previa?.remove(); previa = null; };
+
+    /* Pone cada carta en su lugar según el estado. Las que salen de la ventana
+       se quitan (ya estaban invisibles, en ±2) y las que entran se crean en
+       su lugar. `animar` deja correr las transiciones de cartas.css. */
+    const acomodar = ({ animar = false, entra = null } = {}) => {
+      pista.classList.toggle("sin-animar", !animar);
+      const ventana = capas(estado);
+      const quedan = new Set(ventana.map(c => c.indice));
+      for (const [i, el] of nodos) if (!quedan.has(i)) { el.remove(); nodos.delete(i); }
+      for (const c of ventana) {
+        let el = nodos.get(c.indice);
+        if (!el) {
+          el = document.createElement("div");
+          el.className = "mazo-capa";
+          el.innerHTML = cartaHTML(prendas[c.indice]);
+          pista.appendChild(el);
+          nodos.set(c.indice, el);
+          if (c.indice === entra) {
+            el.classList.add("entra");
+            el.addEventListener("animationend", () => el.classList.remove("entra"), { once: true });
+          }
+        }
+        el.dataset.pos = String(c.pos);
+        el.style.removeProperty("--x");
+        el.style.removeProperty("--inclina");
+      }
+      fijarAvance(0);
+      if (indice) {
+        indice.textContent = etiquetaIndice(estado);
+        indice.setAttribute("aria-label", etiquetaAccesible(estado));
+      }
+      const final = esFinal(estado);
+      nodo.classList.toggle("al-final", final);
+      if (alInicio) alInicio.hidden = !final;
+    };
 
     /* Mientras el dedo arrastra NO se repinta el mazo: sólo cambian variables
        de la carta del frente y de la pista (ver ui/arrastre.js). */
     const seguirDedo = dx => {
-      const frente = pista.querySelector('[data-capa="0"]');
-      if (!frente) return;
-      frente.style.setProperty("--x", `${dx}px`);
-      frente.style.setProperty("--inclina", `${inclinacion(dx, ancho()).toFixed(2)}deg`);
-      pista.style.setProperty("--avance", avanceDetras(dx, ancho()).toFixed(3));
-      if (dx > 0 && ponerPrevia(estado.indice - 1)) previa.style.setProperty("--avance", avanceDetras(-dx, ancho()).toFixed(3));
-      else if (previa) previa.style.setProperty("--avance", "0");
+      const f = frente();
+      if (!f) return;
+      f.style.setProperty("--x", `${dx}px`);
+      f.style.setProperty("--inclina", `${inclinacion(dx, ancho()).toFixed(2)}deg`);
+      fijarAvance(dx);
     };
-    const terminarSalida = () => {
-      clearTimeout(salida);
-      salida = null;
-      pintar(true);
-    };
-    pintar();
+    acomodar();
 
     cablearArrastre(nodo, {
       estado: () => estado,
       guardar: e => { estado = e; },
       ancho,
-      empezar: () => pista.classList.add("sin-animar"),
+      empezar: () => { terminarAcomodo(); pista.classList.add("sin-animar"); },
       pintar: seguirDedo,
-      interrumpir: () => { cortarResorte(); if (salida) terminarSalida(); },
+      interrumpir: () => { cortarResorte(); terminarAcomodo(); },
       volver: (dx, v) => {
         pista.classList.add("sin-animar");
-        cortarResorte = animarResorte(dx, v, seguirDedo, quitarPrevia);
+        cortarResorte = animarResorte(dx, v, seguirDedo);
       },
+      /* El estado ya tiene la carta nueva: el contador cambia ahora, al
+         soltar. La que se pasó sigue para el lado del dedo, por encima y
+         desvaneciéndose (no vuelve hacia el centro), y en su lugar al costado
+         aparece ella misma asomando: se ve adónde fue. La nueva llega al
+         centro con un rebote chico (transición de cartas.css). */
       pasar: (paso, dx) => {
-        const frente = pista.querySelector('[data-capa="0"]');
-        if (movimientoReducido() || !frente) { pintar(); return; }
-        /* El índice cambia al soltar, junto con el movimiento: no espera a que
-           termine la salida (el estado ya tiene la carta nueva). */
-        if (indice) indice.textContent = etiquetaIndice(estado);
-        /* Sale de costado (para el lado del dedo) desvaneciéndose, y la de
-           atrás termina de acercarse con la transición de siempre. */
+        const idSale = estado.indice - paso;
+        const sale = nodos.get(idSale);
+        if (movimientoReducido() || !sale) { acomodar(); return; }
+        nodos.delete(idSale);
+        acomodar({ animar: true, entra: idSale });
         const lado = Math.sign(dx) || -paso;
-        pista.classList.remove("sin-animar");
-        frente.classList.add("saliendo");
-        frente.style.setProperty("--x", `${lado * ancho() * 1.25}px`);
-        frente.style.setProperty("--inclina", `${lado * INCLINACION_MAX}deg`);
-        if (paso > 0) { quitarPrevia(); pista.style.setProperty("--avance", "1"); }
-        else {
-          /* Volviendo: la anterior (que ya venía acercándose debajo) termina
-             de llegar a su lugar mientras la otra sale. El estado ya tiene el
-             índice nuevo, así que la previa es la carta de ese índice. */
-          ponerPrevia(estado.indice);
-          if (previa) { void previa.offsetWidth; previa.style.setProperty("--avance", "1"); }
-        }
-        salida = setTimeout(terminarSalida, 200);
+        sale.classList.add("sale");
+        sale.dataset.pos = "0";
+        sale.style.setProperty("--x", `${lado * ancho() * 1.15}px`);
+        sale.style.setProperty("--inclina", `${lado * 8}deg`);
+        acomodo = setTimeout(terminarAcomodo, T_SALIDA);
       },
     });
 
+    /* Volver al inicio: el mazo se arma de nuevo desde la primera, que entra
+       desde la izquierda. El foco pasa al mazo, porque el botón se esconde. */
+    alInicio?.addEventListener("click", () => {
+      cortarResorte();
+      terminarAcomodo();
+      estado = ir(estado, 0);
+      nodos.forEach(el => el.remove());
+      nodos.clear();
+      acomodar();
+      const f = frente();
+      if (f && !movimientoReducido()) {
+        f.classList.add("vuelve");
+        f.addEventListener("animationend", () => f.classList.remove("vuelve"), { once: true });
+      }
+      nodo.focus({ preventScroll: true });
+    });
+
     nodo.addEventListener("click", e => {
-      const carta = e.target.closest(".carta");
+      const carta = e.target.closest('.mazo-capa[data-pos="0"] .carta');
       if (!carta) return;
       abrirLightbox((prendas.find(p => p.id === carta.dataset.id) || {}).photo);
     });

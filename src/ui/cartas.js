@@ -1,5 +1,6 @@
 // cartas.js — el mazo de cartas de Ropa v2 y su gesto (boceto 3785cf4).
-// Un mazo: la carta del frente completa y las siguientes asomando detrás. Se
+// Un mazo: la carta del frente completa, la siguiente asomando a la derecha y la
+// anterior a la izquierda (t_b9d71566), con principio y fin. Se
 // pasa arrastrando con el dedo, como un mazo de verdad. Lo usan la vista
 // «Cartas» del inventario y el abanico de productos del detalle de pedido
 // (t_73cea6af: «en todas las secciones donde haya tarjetas superpuestas, que
@@ -10,17 +11,12 @@
 // navegador. El cableado de punteros es ui/arrastre.js y el pintado, de cada
 // pantalla.
 
-/** Cuántas cartas se dibujan detrás de la del frente. Más de tres no se
- *  distinguen y cada una cuesta una capa de composición en el gesto. */
-export const CARTAS_DETRAS = 3;
-
-/** Desplazamiento entre cartas. El boceto traía 11 px y Nico pidió que la de
- *  atrás asome más: a 18 px se ve el borde entero de la siguiente y todavía
- *  entra el mazo completo a 320 px. */
-export const DESPLAZAMIENTO = 18;
-
-/** Giro de cada carta de atrás, en grados (el del boceto). */
-export const GIRO = 3;
+/** Cuántas cartas se dibujan a cada lado del frente (t_b9d71566). Las de ±1
+ *  asoman: la siguiente a la derecha y la ANTERIOR a la izquierda, para que se
+ *  vea lo que ya pasó. Las de ±2 esperan invisibles detrás de esas, así el
+ *  gesto las trae sin que aparezcan de golpe. Cuánto asoma cada una lo decide
+ *  el CSS (cartas.css), porque depende del ancho de la pantalla. */
+export const VENTANA = 2;
 
 /** Fracción del ancho que hay que arrastrar para que pase la carta. Menos que
  *  esto se considera un titubeo y la carta vuelve a su lugar. */
@@ -135,6 +131,11 @@ export function avanceDetras(dx, ancho = ANCHO_CARTA) {
   return dx < 0 ? avancePase(dx, ancho) : 0;
 }
 
+/** Lo mismo para la anterior, arrastrando hacia la derecha. */
+export function avanceAnterior(dx, ancho = ANCHO_CARTA) {
+  return dx > 0 ? avancePase(dx, ancho) : 0;
+}
+
 /* ---- resorte: la vuelta sola, con física ----
    Un resorte amortiguado (rigidez y fricción) llevado cuadro a cuadro: la
    carta vuelve con la velocidad que tenía el dedo, pasa apenas de su lugar y
@@ -162,33 +163,36 @@ export function enReposo(s) {
 }
 
 /**
- * Qué se dibuja: la carta del frente y las de atrás, cada una con su
- * desplazamiento, su giro y su profundidad. La del frente lleva además el
- * arrastre en curso, para que siga al dedo. Cerca del final quedan menos
- * cartas detrás: se ve que el mazo se termina.
+ * Qué se dibuja: la carta del frente y, a cada lado, hasta VENTANA cartas.
+ * `pos` es la distancia al frente (negativa = ya pasaron, a la izquierda). En
+ * la primera no hay nada a la izquierda y en la última nada a la derecha: el
+ * mazo tiene principio y fin, y se ve.
  */
 export function capas(estado) {
-  const { indice, total, arrastre } = estado;
+  const { indice, total } = estado;
   if (total <= 0) return [];
-  const cuantas = Math.min(CARTAS_DETRAS, Math.max(0, total - 1 - indice));
+  const frente = acotar(indice, total);
   const salida = [];
-  // Se pintan de atrás hacia adelante para que el orden del DOM sea el orden
-  // visual: sin z-index peleado, y el frente es el último, que es el que
-  // recibe el gesto.
-  for (let capa = cuantas; capa >= 1; capa--) {
-    salida.push({
-      indice: indice + capa,
-      capa,
-      x: DESPLAZAMIENTO * capa,
-      giro: GIRO * capa,
-      frente: false,
-    });
+  for (let pos = -VENTANA; pos <= VENTANA; pos++) {
+    const i = frente + pos;
+    if (i >= 0 && i < total) salida.push({ indice: i, pos, frente: pos === 0 });
   }
-  salida.push({ indice: acotar(indice, total), capa: 0, x: arrastre, giro: 0, frente: true });
   return salida;
+}
+
+/** ¿Es la última carta? Ahí el mazo muestra el final y ofrece volver al
+ *  inicio. Con una sola prenda no hay recorrido, así que tampoco final. */
+export function esFinal(estado) {
+  return estado.total > 1 && acotar(estado.indice, estado.total) === estado.total - 1;
 }
 
 /** «2 / 6» para el pie del mazo. */
 export function etiquetaIndice(estado) {
   return estado.total ? `${acotar(estado.indice, estado.total) + 1} / ${estado.total}` : "";
+}
+
+
+/** «3 de 6»: el nombre accesible del contador («3 / 6» se leería «3 barra 6»). */
+export function etiquetaAccesible(estado) {
+  return estado.total ? `${acotar(estado.indice, estado.total) + 1} de ${estado.total}` : "";
 }
